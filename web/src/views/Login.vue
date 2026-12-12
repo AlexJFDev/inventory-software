@@ -16,7 +16,7 @@ async function submit() {
   busy.value = true;
   try {
     await auth.login(token.value, url.value);
-    router.replace({ name: 'inventory' });
+    router.replace({ name: 'dashboard' });
   } catch (e) {
     error.value = (e as Error).message;
   } finally {

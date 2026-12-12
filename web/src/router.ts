@@ -5,7 +5,8 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/Login.vue') },
-    { path: '/', name: 'inventory', component: () => import('./views/Inventory.vue') },
+    { path: '/', name: 'dashboard', component: () => import('./views/Dashboard.vue') },
+    { path: '/inventory', name: 'inventory', component: () => import('./views/Inventory.vue') },
     { path: '/purchases', name: 'purchases', component: () => import('./views/Purchases.vue') },
     { path: '/purchases/:id(\\d+)', name: 'purchase', component: () => import('./views/PurchaseDetail.vue'), props: true },
     { path: '/sales', name: 'sales', component: () => import('./views/Sales.vue') },
@@ -16,5 +17,5 @@ export const router = createRouter({
 
 router.beforeEach((to) => {
   if (to.name !== 'login' && !storedToken()) return { name: 'login' };
-  if (to.name === 'login' && storedToken()) return { name: 'inventory' };
+  if (to.name === 'login' && storedToken()) return { name: 'dashboard' };
 });

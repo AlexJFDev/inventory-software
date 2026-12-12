@@ -227,6 +227,7 @@ components:
           items: { type: object, required: [item_id], properties: { item_id: { type: integer }, quantity: { type: integer, minimum: 1 } } }
     Summary:
       type: object
+      required: [total_paid_cents, revenue_cents, fees_and_shipping_cents, realized_profit_cents, on_hand_cost_cents, written_off_cost_cents, items_by_status]
       properties:
         total_paid_cents: { type: integer }
         revenue_cents: { type: integer }

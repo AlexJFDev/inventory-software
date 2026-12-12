@@ -10,7 +10,8 @@ const route = useRoute();
   <header v-if="route.name !== 'login'" class="bar">
     <strong>Inventory</strong>
     <nav>
-      <RouterLink to="/">Inventory</RouterLink>
+      <RouterLink to="/">Dashboard</RouterLink>
+      <RouterLink to="/inventory">Inventory</RouterLink>
       <RouterLink to="/purchases">Purchases</RouterLink>
       <RouterLink to="/sales">Sales</RouterLink>
     </nav>

@@ -680,13 +680,13 @@ export interface components {
             }[];
         };
         Summary: {
-            total_paid_cents?: number;
-            revenue_cents?: number;
-            fees_and_shipping_cents?: number;
-            realized_profit_cents?: number;
-            on_hand_cost_cents?: number;
-            written_off_cost_cents?: number;
-            items_by_status?: {
+            total_paid_cents: number;
+            revenue_cents: number;
+            fees_and_shipping_cents: number;
+            realized_profit_cents: number;
+            on_hand_cost_cents: number;
+            written_off_cost_cents: number;
+            items_by_status: {
                 [key: string]: number;
             };
         };
