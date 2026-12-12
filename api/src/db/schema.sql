@@ -21,8 +21,12 @@ CREATE TABLE IF NOT EXISTS items (
   id               INTEGER PRIMARY KEY,
   purchase_id      INTEGER REFERENCES purchases(id),
   description      TEXT NOT NULL,
-  details          TEXT NOT NULL DEFAULT '',
-  kind             TEXT NOT NULL DEFAULT 'other',
+  details          TEXT NOT NULL DEFAULT '',          -- open-ended notes
+  kind             TEXT NOT NULL DEFAULT 'other',     -- see src/itemTypes.ts
+  manufacturer     TEXT NOT NULL DEFAULT '',
+  model            TEXT NOT NULL DEFAULT '',          -- model / part number, what you match comps on
+  serial_number    TEXT NOT NULL DEFAULT '',          -- one unit only (quantity must be 1)
+  specs            TEXT NOT NULL DEFAULT '{}',        -- JSON, validated against the kind's fields
   condition        TEXT NOT NULL DEFAULT '',
   quantity         INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
   status           TEXT NOT NULL DEFAULT 'held'

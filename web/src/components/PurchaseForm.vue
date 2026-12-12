@@ -2,8 +2,13 @@
 import { reactive, ref } from 'vue';
 import { api, type PurchaseDetail, type PurchaseInput } from '../api/client';
 import { toCents, toDollars } from '../money';
+import { useItemTypes } from '../stores/itemTypes';
+import { hasContent, newItemForm, toItemInput, type ItemForm } from '../itemForm';
+import ItemFields from './ItemFields.vue';
 
 const props = defineProps<{ purchase?: PurchaseDetail }>();
+const types = useItemTypes();
+types.load().catch(() => {});
 const emit = defineEmits<{ saved: [p: PurchaseDetail]; cancel: [] }>();
 
 const p = props.purchase;
@@ -17,7 +22,7 @@ const f = reactive({
   paid: toDollars(p?.paid_cents),
   notes: p?.notes ?? '',
 });
-const lines = reactive<{ description: string; quantity: string; est: string }[]>([]);
+const lines = reactive<ItemForm[]>([]);
 const error = ref('');
 const busy = ref(false);
 
@@ -32,9 +37,7 @@ async function save() {
     if (p) {
       emit('saved', await api.updatePurchase(p.id, body));
     } else {
-      body.items = lines.filter((l) => l.description.trim()).map((l) => ({
-        description: l.description, quantity: Number(l.quantity) || 1, est_value_cents: toCents(l.est) ?? null,
-      }));
+      body.items = lines.filter(hasContent).map((l) => toItemInput(l, types.byKind.get(l.kind)));
       emit('saved', await api.createPurchase(body));
     }
   } catch (e) {
@@ -62,17 +65,17 @@ async function save() {
       <h3>Items bought</h3>
       <p class="muted">
         The price paid is split across these in proportion to estimate × quantity (or by quantity if no estimates).
-        Items without an estimate get $0 when others have one.
+        Items without an estimate get $0 when others have one. Blank items are ignored.
       </p>
-      <div class="items-edit">
-        <div v-for="(l, i) in lines" :key="i" class="line">
-          <label>Description<input v-model="l.description" /></label>
-          <label>Qty<input v-model="l.quantity" type="number" min="1" /></label>
-          <label>Est. each ($)<input v-model="l.est" inputmode="decimal" /></label>
-          <button type="button" class="danger" @click="lines.splice(i, 1)">✕</button>
-        </div>
-        <div><button type="button" @click="lines.push({ description: '', quantity: '1', est: '' })">+ Add item</button></div>
-      </div>
+      <details v-for="(l, i) in lines" :key="i" class="item-card" open>
+        <summary>
+          <span class="title">{{ types.label(l.kind) }}: {{ l.description || [l.manufacturer, l.model].filter(Boolean).join(' ') || 'new item' }}</span>
+          <span class="muted">× {{ l.quantity }}</span>
+          <button type="button" class="danger" @click.prevent="lines.splice(i, 1)">Remove</button>
+        </summary>
+        <ItemFields v-model="lines[i]" />
+      </details>
+      <div class="row"><button type="button" @click="lines.push(newItemForm())">+ Add item</button></div>
     </template>
 
     <p v-if="error" class="err">{{ error }}</p>

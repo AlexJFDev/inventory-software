@@ -1,43 +1,45 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, type Item, type ItemInput, type ItemStatus } from '../api/client';
-import { fmt, toCents, toDollars } from '../money';
+import { api, type Item, type ItemStatus } from '../api/client';
+import { fmt, toCents } from '../money';
+import { useItemTypes } from '../stores/itemTypes';
+import { newItemForm, toItemInput, type ItemForm } from '../itemForm';
+import ItemFields from './ItemFields.vue';
 
 const props = defineProps<{ item: Item | null; purchaseId?: number }>();
 const emit = defineEmits<{ saved: []; close: [] }>();
 
 const router = useRouter();
+const types = useItemTypes();
 const dlg = ref<HTMLDialogElement>();
 const error = ref('');
 const busy = ref(false);
+const form = ref<ItemForm>();
 const isSold = props.item?.status === 'sold';
 const hasPurchase = (props.item?.purchase_id ?? props.purchaseId) != null;
 const statuses: ItemStatus[] = ['held', 'in-build', 'listed', 'discarded'];
 
-const f = reactive({
-  description: props.item?.description ?? '',
-  details: props.item?.details ?? '',
-  kind: props.item?.kind ?? 'other',
-  condition: props.item?.condition ?? '',
-  quantity: String(props.item?.quantity ?? 1),
-  status: (props.item?.status ?? 'held') as ItemStatus,
-  location: props.item?.location ?? '',
-  est: toDollars(props.item?.est_value_cents),
-  basis: toDollars(props.item?.cost_basis_cents ?? 0),
+onMounted(async () => {
+  dlg.value?.showModal();
+  try {
+    await types.load();
+  } catch (e) {
+    error.value = (e as Error).message;
+    return;
+  }
+  form.value = newItemForm(props.item, types.byKind.get((props.item?.kind ?? 'other') as Item['kind']));
 });
 
-onMounted(() => dlg.value?.showModal());
-
 async function save() {
+  if (!form.value) return;
   error.value = '';
   busy.value = true;
   try {
-    const body: ItemInput = {
-      description: f.description, details: f.details, kind: f.kind, condition: f.condition,
-      location: f.location, est_value_cents: toCents(f.est) ?? null,
-    };
-    if (!isSold) { body.quantity = Number(f.quantity); body.status = f.status; }
+    const f = form.value;
+    const body = toItemInput(f, types.byKind.get(f.kind));
+    if (isSold) delete body.quantity;
+    else body.status = f.status;
     if (!hasPurchase) body.cost_basis_cents = toCents(f.basis) ?? 0;
     if (props.item) await api.updateItem(props.item.id, body);
     else await api.createItem({ ...body, purchase_id: props.purchaseId });
@@ -65,27 +67,21 @@ async function remove() {
   <dialog ref="dlg" @close="emit('close')">
     <form @submit.prevent="save">
       <h2>{{ item ? 'Edit item' : 'Add item' }}</h2>
-      <div class="grid">
-        <label style="grid-column: 1 / -1">Description<input v-model="f.description" required /></label>
-        <label style="grid-column: 1 / -1">Details<input v-model="f.details" /></label>
-        <label>Kind<input v-model="f.kind" /></label>
-        <label>Condition<input v-model="f.condition" /></label>
-        <label>Quantity<input v-model="f.quantity" type="number" min="1" :disabled="isSold" /></label>
+      <ItemFields v-if="form" v-model="form" :lock-quantity="isSold">
         <label>Status
-          <select v-model="f.status" :disabled="isSold">
+          <select v-model="form.status" :disabled="isSold">
             <option v-if="isSold" value="sold">sold</option>
             <option v-for="s in statuses" :key="s" :value="s">{{ s }}</option>
           </select>
         </label>
-        <label>Location<input v-model="f.location" /></label>
-        <label>Estimate per unit ($)<input v-model="f.est" inputmode="decimal" placeholder="splits the purchase price" /></label>
-        <label v-if="!hasPurchase">Cost basis, total ($)<input v-model="f.basis" inputmode="decimal" /></label>
+        <label v-if="!hasPurchase">Cost basis, total ($)<input v-model="form.basis" inputmode="decimal" /></label>
         <label v-else-if="item">Cost basis, total<input :value="fmt(item.cost_basis_cents)" disabled /></label>
-      </div>
+      </ItemFields>
+      <p v-else-if="!error" class="muted">Loading…</p>
       <p v-if="isSold" class="muted">Sold items are released by deleting their sale.</p>
       <p v-if="error" class="err">{{ error }}</p>
       <div class="row">
-        <button class="primary" :disabled="busy">Save</button>
+        <button class="primary" :disabled="busy || !form">Save</button>
         <button type="button" @click="dlg?.close()">Cancel</button>
         <button v-if="item && !isSold && item.status !== 'discarded'" type="button"
           @click="router.push({ name: 'sales', query: { item: String(item.id) } })">Sell…</button>

@@ -7,6 +7,7 @@ import * as items from '../services/items.ts';
 import * as purchases from '../services/purchases.ts';
 import * as sales from '../services/sales.ts';
 import { summary } from '../services/summary.ts';
+import { ITEM_TYPES } from '../itemTypes.ts';
 
 export interface Config {
   tokenHash: string; // sha256 hex of the API token
@@ -34,12 +35,16 @@ const route = (method: string, path: string, fn: Handler) =>
 
 route('GET', '/summary', ({ db }) => ({ data: summary(db) }));
 
+route('GET', '/item-types', () => ({ data: ITEM_TYPES }));
+
 route('GET', '/items', ({ db, query }) => {
   const pid = query.get('purchase_id');
   return { data: items.listItems(db, {
     status: query.get('status') ?? undefined,
     purchase_id: pid === null ? undefined : id(pid),
     q: query.get('q') ?? undefined,
+    kind: query.get('kind') ?? undefined,
+    serial: query.get('serial') ?? undefined,
   }) };
 });
 route('POST', '/items', ({ db, body }) => ({ status: 201, data: items.createItem(db, body()) }));

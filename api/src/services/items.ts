@@ -2,6 +2,7 @@ import type { DB } from '../db/index.ts';
 import { tx } from '../db/index.ts';
 import { allocate } from '../allocate.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
+import { KINDS, validateSpecs, type Specs } from '../itemTypes.ts';
 import { asObject, int, oneOf, text, type Obj } from '../validate.ts';
 
 export const STATUSES = ['held', 'in-build', 'listed', 'sold', 'discarded'] as const;
@@ -11,8 +12,12 @@ export interface Item {
   id: number;
   purchase_id: number | null;
   description: string;
-  details: string;
+  details: string; // open-ended notes
   kind: string;
+  manufacturer: string;
+  model: string;
+  serial_number: string;
+  specs: Specs;
   condition: string;
   quantity: number;
   status: ItemStatus;
@@ -22,20 +27,33 @@ export interface Item {
   created_at: string;
 }
 
-export function getItem(db: DB, id: number): Item {
-  const row = db.prepare('SELECT * FROM items WHERE id = ?').get(id) as Item | undefined;
-  if (!row) throw notFound('item', id);
-  return row;
+/** Turn a raw items row (specs stored as JSON text) into an Item. Use for every query that returns items. */
+export function hydrateItem(row: unknown): Item {
+  const r = row as Omit<Item, 'specs'> & { specs: string };
+  let specs: Specs = {};
+  try { specs = JSON.parse(r.specs || '{}'); } catch { /* corrupt JSON: treat as empty */ }
+  return { ...r, specs };
 }
 
-export function listItems(db: DB, f: { status?: string; purchase_id?: number; q?: string } = {}): Item[] {
+export function getItem(db: DB, id: number): Item {
+  const row = db.prepare('SELECT * FROM items WHERE id = ?').get(id);
+  if (!row) throw notFound('item', id);
+  return hydrateItem(row);
+}
+
+export function listItems(db: DB, f: { status?: string; purchase_id?: number; q?: string; kind?: string; serial?: string } = {}): Item[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (f.status) { where.push('status = ?'); args.push(f.status); }
+  if (f.kind) { where.push('kind = ?'); args.push(f.kind); }
+  if (f.serial) { where.push('serial_number = ? COLLATE NOCASE'); args.push(f.serial); }
   if (f.purchase_id !== undefined) { where.push('purchase_id = ?'); args.push(f.purchase_id); }
-  if (f.q) { where.push('(description LIKE ? OR details LIKE ?)'); args.push(`%${f.q}%`, `%${f.q}%`); }
+  if (f.q) {
+    where.push('(description LIKE ? OR details LIKE ? OR manufacturer LIKE ? OR model LIKE ? OR serial_number LIKE ?)');
+    args.push(...Array<string>(5).fill(`%${f.q}%`));
+  }
   const sql = `SELECT * FROM items ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC`;
-  return db.prepare(sql).all(...args) as unknown as Item[];
+  return db.prepare(sql).all(...args).map(hydrateItem);
 }
 
 /** Re-split a purchase's price over its items: by est value x qty, or by qty if no estimates. */
@@ -52,6 +70,13 @@ export function reallocatePurchase(db: DB, purchaseId: number): void {
   items.forEach((it, n) => upd.run(basis[n], it.id));
 }
 
+/** "Manufacturer Model", used when no description is given. */
+const autoDescription = (manufacturer: string, model: string) => [manufacturer, model].filter(Boolean).join(' ');
+
+function checkSerial(serial: string, quantity: number): void {
+  if (serial && quantity > 1) throw badRequest('a serial number identifies one unit; split the row so each serialised unit has quantity 1');
+}
+
 export function createItemRaw(db: DB, body: unknown): Item {
   const o: Obj = asObject(body);
   const purchaseId = int(o, 'purchase_id', { min: 1 });
@@ -64,20 +89,23 @@ export function createItemRaw(db: DB, body: unknown): Item {
   if (manualBasis !== undefined && purchaseId !== undefined) {
     throw badRequest('cost_basis_cents is allocated automatically for items that belong to a purchase');
   }
+  const kind = oneOf(o, 'kind', KINDS) ?? 'other';
+  const manufacturer = text(o, 'manufacturer', { max: 100 }) ?? '';
+  const model = text(o, 'model', { max: 200 }) ?? '';
+  const serial = text(o, 'serial_number', { max: 100 }) ?? '';
+  const quantity = int(o, 'quantity', { min: 1, max: 10_000 }) ?? 1;
+  checkSerial(serial, quantity);
+  const description = text(o, 'description', { max: 300 }) || autoDescription(manufacturer, model);
+  if (!description) throw badRequest('description is required (or give a manufacturer and model)');
   const res = db.prepare(
-    `INSERT INTO items (purchase_id, description, details, kind, condition, quantity, status, location, est_value_cents, cost_basis_cents)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO items (purchase_id, description, details, kind, manufacturer, model, serial_number, specs, condition,
+       quantity, status, location, est_value_cents, cost_basis_cents)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
-    purchaseId ?? null,
-    text(o, 'description', { required: true, max: 300 })!,
-    text(o, 'details') ?? '',
-    text(o, 'kind', { max: 40 }) ?? 'other',
-    text(o, 'condition', { max: 200 }) ?? '',
-    int(o, 'quantity', { min: 1, max: 10_000 }) ?? 1,
-    status,
-    text(o, 'location', { max: 200 }) ?? '',
-    int(o, 'est_value_cents') ?? null,
-    manualBasis ?? 0,
+    purchaseId ?? null, description, text(o, 'details') ?? '', kind, manufacturer, model, serial,
+    JSON.stringify(validateSpecs(kind, o.specs)),
+    text(o, 'condition', { max: 200 }) ?? '', quantity, status,
+    text(o, 'location', { max: 200 }) ?? '', int(o, 'est_value_cents') ?? null, manualBasis ?? 0,
   );
   const id = Number(res.lastInsertRowid);
   if (purchaseId !== undefined) reallocatePurchase(db, purchaseId);
@@ -99,10 +127,15 @@ export function updateItem(db: DB, id: number, body: unknown): Item {
     if (int(o, 'cost_basis_cents') !== undefined && cur.purchase_id !== null) {
       throw badRequest('cost_basis_cents is allocated automatically for items that belong to a purchase');
     }
+    const kind = oneOf(o, 'kind', KINDS) ?? cur.kind;
+    // Changing the type without sending new specs clears the old ones (their fields no longer apply).
+    const specs = 'specs' in o ? validateSpecs(kind, o.specs) : kind === cur.kind ? cur.specs : {};
     const next = {
       description: text(o, 'description', { max: 300 }) ?? cur.description,
       details: text(o, 'details') ?? cur.details,
-      kind: text(o, 'kind', { max: 40 }) ?? cur.kind,
+      manufacturer: text(o, 'manufacturer', { max: 100 }) ?? cur.manufacturer,
+      model: text(o, 'model', { max: 200 }) ?? cur.model,
+      serial: text(o, 'serial_number', { max: 100 }) ?? cur.serial_number,
       condition: text(o, 'condition', { max: 200 }) ?? cur.condition,
       location: text(o, 'location', { max: 200 }) ?? cur.location,
       quantity: quantity ?? cur.quantity,
@@ -110,12 +143,14 @@ export function updateItem(db: DB, id: number, body: unknown): Item {
       est: 'est_value_cents' in o ? (int(o, 'est_value_cents') ?? null) : cur.est_value_cents,
       basis: int(o, 'cost_basis_cents') ?? cur.cost_basis_cents,
     };
+    if (!next.description) next.description = autoDescription(next.manufacturer, next.model);
     if (!next.description) throw badRequest('description must not be empty');
+    checkSerial(next.serial, next.quantity);
     db.prepare(
-      `UPDATE items SET description=?, details=?, kind=?, condition=?, location=?, quantity=?, status=?,
-         est_value_cents=?, cost_basis_cents=? WHERE id=?`,
-    ).run(next.description, next.details, next.kind, next.condition, next.location, next.quantity,
-      next.status, next.est, next.basis, id);
+      `UPDATE items SET description=?, details=?, kind=?, manufacturer=?, model=?, serial_number=?, specs=?, condition=?,
+         location=?, quantity=?, status=?, est_value_cents=?, cost_basis_cents=? WHERE id=?`,
+    ).run(next.description, next.details, kind, next.manufacturer, next.model, next.serial, JSON.stringify(specs),
+      next.condition, next.location, next.quantity, next.status, next.est, next.basis, id);
     if (cur.purchase_id !== null && (quantity !== undefined || 'est_value_cents' in o)) {
       reallocatePurchase(db, cur.purchase_id);
     }
@@ -143,11 +178,13 @@ export function splitItemRaw(db: DB, id: number, quantity: number): Item {
   const [moved, kept] = allocate(cur.cost_basis_cents, [quantity, cur.quantity - quantity]);
   db.prepare('UPDATE items SET quantity = ?, cost_basis_cents = ? WHERE id = ?')
     .run(cur.quantity - quantity, kept, id);
+  // Rows with quantity > 1 never carry a serial number, so none is copied.
   const res = db.prepare(
-    `INSERT INTO items (purchase_id, description, details, kind, condition, quantity, status, location, est_value_cents, cost_basis_cents)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`,
-  ).run(cur.purchase_id, cur.description, cur.details, cur.kind, cur.condition, quantity,
-    cur.status, cur.location, cur.est_value_cents, moved);
+    `INSERT INTO items (purchase_id, description, details, kind, manufacturer, model, serial_number, specs, condition,
+       quantity, status, location, est_value_cents, cost_basis_cents)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(cur.purchase_id, cur.description, cur.details, cur.kind, cur.manufacturer, cur.model, '',
+    JSON.stringify(cur.specs), cur.condition, quantity, cur.status, cur.location, cur.est_value_cents, moved);
   return getItem(db, Number(res.lastInsertRowid));
 }
 

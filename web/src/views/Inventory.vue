@@ -3,9 +3,12 @@ import { onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { api, type Item } from '../api/client';
 import { fmt } from '../money';
+import { useItemTypes } from '../stores/itemTypes';
 import ItemDialog from '../components/ItemDialog.vue';
 
+const types = useItemTypes();
 const items = ref<Item[]>([]);
+const kind = ref('');
 const status = ref('');
 const q = ref('');
 const error = ref('');
@@ -17,7 +20,7 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    items.value = await api.items({ status: status.value || undefined, q: q.value.trim() || undefined });
+    items.value = await api.items({ status: status.value || undefined, kind: kind.value || undefined, q: q.value.trim() || undefined });
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -27,8 +30,8 @@ async function load() {
 
 let timer: ReturnType<typeof setTimeout>;
 watch(q, () => { clearTimeout(timer); timer = setTimeout(load, 250); });
-watch(status, load);
-onMounted(load);
+watch([status, kind], load);
+onMounted(() => { types.load().catch(() => {}); load(); });
 
 function done() { editing.value = null; adding.value = false; load(); }
 </script>
@@ -36,7 +39,11 @@ function done() { editing.value = null; adding.value = false; load(); }
 <template>
   <h1>Inventory</h1>
   <div class="row">
-    <input v-model="q" class="grow" placeholder="Search description or details" />
+    <input v-model="q" class="grow" placeholder="Search description, model, serial number, notes" />
+    <select v-model="kind" style="width: auto">
+      <option value="">All types</option>
+      <option v-for="t in types.types" :key="t.kind" :value="t.kind">{{ t.label }}</option>
+    </select>
     <select v-model="status" style="width: auto">
       <option value="">All statuses</option>
       <option>held</option><option>in-build</option><option>listed</option><option>sold</option><option>discarded</option>
@@ -46,11 +53,16 @@ function done() { editing.value = null; adding.value = false; load(); }
   <p v-if="error" class="err">{{ error }}</p>
   <table>
     <thead>
-      <tr><th>Description</th><th class="num">Qty</th><th>Status</th><th>Condition</th><th class="num">Est. each</th><th class="num">Cost basis</th><th>Purchase</th></tr>
+      <tr><th>Type</th><th>Description</th><th class="num">Qty</th><th>Status</th><th>Condition</th><th class="num">Est. each</th><th class="num">Cost basis</th><th>Purchase</th></tr>
     </thead>
     <tbody>
       <tr v-for="i in items" :key="i.id" class="click" @click="editing = i">
-        <td>{{ i.description }}<div v-if="i.details" class="muted">{{ i.details }}</div></td>
+        <td>{{ types.label(i.kind) }}</td>
+        <td>{{ i.description }}
+          <div v-if="i.manufacturer || i.model || i.serial_number" class="muted">
+            {{ [i.manufacturer, i.model].filter(Boolean).join(' ') }}<template v-if="i.serial_number"> · S/N {{ i.serial_number }}</template>
+          </div>
+        </td>
         <td class="num">{{ i.quantity }}</td>
         <td><span class="pill" :class="i.status">{{ i.status }}</span></td>
         <td>{{ i.condition }}</td>
@@ -61,7 +73,7 @@ function done() { editing.value = null; adding.value = false; load(); }
           <span v-else class="muted">—</span>
         </td>
       </tr>
-      <tr v-if="!items.length && !loading"><td colspan="7" class="muted">No items.</td></tr>
+      <tr v-if="!items.length && !loading"><td colspan="8" class="muted">No items.</td></tr>
     </tbody>
   </table>
   <ItemDialog v-if="editing" :item="editing" @saved="done" @close="editing = null" />

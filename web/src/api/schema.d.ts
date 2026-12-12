@@ -78,6 +78,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/item-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog of item types and each type's fields (the web forms are built from this) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ItemType"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items": {
         parameters: {
             query?: never;
@@ -89,6 +125,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    kind?: components["schemas"]["ItemKind"];
+                    /** @description Exact serial number (case-insensitive) */
+                    serial?: string;
                     status?: components["schemas"]["ItemStatus"];
                     purchase_id?: number;
                     q?: string;
@@ -588,12 +627,21 @@ export interface components {
         };
         /** @enum {string} */
         ItemStatus: "held" | "in-build" | "listed" | "sold" | "discarded";
+        /** @enum {string} */
+        ItemKind: "cpu" | "gpu" | "memory" | "storage" | "motherboard" | "psu" | "case" | "cooler" | "fan" | "network" | "controller" | "system" | "other";
         Item: {
             id: number;
             purchase_id?: number | null;
             description: string;
+            /** @description Open-ended notes */
             details?: string;
-            kind?: string;
+            kind: components["schemas"]["ItemKind"];
+            manufacturer?: string;
+            /** @description Model / part number; what you match comps on */
+            model?: string;
+            /** @description One unit only; quantity must be 1 */
+            serial_number?: string;
+            specs: components["schemas"]["Specs"];
             condition?: string;
             quantity: number;
             status: components["schemas"]["ItemStatus"];
@@ -608,7 +656,11 @@ export interface components {
             purchase_id?: number;
             description?: string;
             details?: string;
-            kind?: string;
+            kind?: components["schemas"]["ItemKind"];
+            manufacturer?: string;
+            model?: string;
+            serial_number?: string;
+            specs?: components["schemas"]["Specs"];
             condition?: string;
             quantity?: number;
             status?: components["schemas"]["ItemStatus"];
@@ -616,6 +668,23 @@ export interface components {
             est_value_cents?: number | null;
             /** @description Only for items with no purchase */
             cost_basis_cents?: number;
+        };
+        /** @description Type-specific fields, validated against that kind's definition from GET /item-types */
+        Specs: {
+            [key: string]: string | number | boolean;
+        };
+        FieldDef: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "text" | "number" | "select" | "boolean";
+            options?: string[];
+            unit?: string;
+        };
+        ItemType: {
+            kind: components["schemas"]["ItemKind"];
+            label: string;
+            fields: components["schemas"]["FieldDef"][];
         };
         Purchase: {
             id: number;

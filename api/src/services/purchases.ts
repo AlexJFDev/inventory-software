@@ -2,7 +2,7 @@ import type { DB } from '../db/index.ts';
 import { tx } from '../db/index.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
 import { asObject, date, int, text } from '../validate.ts';
-import { createItemRaw, reallocatePurchase, type Item } from './items.ts';
+import { createItemRaw, hydrateItem, reallocatePurchase, type Item } from './items.ts';
 
 export interface Purchase {
   id: number;
@@ -39,7 +39,7 @@ export function listPurchases(db: DB): PurchaseView[] {
 export function getPurchase(db: DB, id: number): PurchaseView & { items: Item[] } {
   const row = db.prepare(`${VIEW_SQL} WHERE p.id = ?`).get(id) as PurchaseView | undefined;
   if (!row) throw notFound('purchase', id);
-  const items = db.prepare('SELECT * FROM items WHERE purchase_id = ? ORDER BY id').all(id) as unknown as Item[];
+  const items = db.prepare('SELECT * FROM items WHERE purchase_id = ? ORDER BY id').all(id).map(hydrateItem);
   return { ...row, items };
 }
 

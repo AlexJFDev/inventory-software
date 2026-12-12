@@ -3,11 +3,14 @@ import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, type Item, type PurchaseDetail } from '../api/client';
 import { fmt } from '../money';
+import { useItemTypes } from '../stores/itemTypes';
 import ItemDialog from '../components/ItemDialog.vue';
 import PurchaseForm from '../components/PurchaseForm.vue';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
+const types = useItemTypes();
+types.load().catch(() => {});
 const p = ref<PurchaseDetail>();
 const error = ref('');
 const editing = ref(false);
@@ -55,16 +58,17 @@ function itemDone() { itemEdit.value = null; addingItem.value = false; load(); }
       <h2>Items</h2>
       <div class="row"><button @click="addingItem = true">Add item</button></div>
       <table>
-        <thead><tr><th>Description</th><th class="num">Qty</th><th>Status</th><th class="num">Est. each</th><th class="num">Cost basis</th></tr></thead>
+        <thead><tr><th>Type</th><th>Description</th><th class="num">Qty</th><th>Status</th><th class="num">Est. each</th><th class="num">Cost basis</th></tr></thead>
         <tbody>
           <tr v-for="i in p.items" :key="i.id" class="click" @click="itemEdit = i">
-            <td>{{ i.description }}</td>
+            <td>{{ types.label(i.kind) }}</td>
+            <td>{{ i.description }}<div v-if="i.serial_number" class="muted">S/N {{ i.serial_number }}</div></td>
             <td class="num">{{ i.quantity }}</td>
             <td><span class="pill" :class="i.status">{{ i.status }}</span></td>
             <td class="num">{{ fmt(i.est_value_cents) }}</td>
             <td class="num">{{ fmt(i.cost_basis_cents) }}</td>
           </tr>
-          <tr v-if="!p.items?.length"><td colspan="5" class="muted">No items yet; the price paid isn't attached to anything.</td></tr>
+          <tr v-if="!p.items?.length"><td colspan="6" class="muted">No items yet; the price paid isn't attached to anything.</td></tr>
         </tbody>
       </table>
       <ItemDialog v-if="itemEdit" :item="itemEdit" @saved="itemDone" @close="itemEdit = null" />

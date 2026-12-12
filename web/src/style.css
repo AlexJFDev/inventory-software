@@ -42,5 +42,6 @@ label > input, label > select, label > textarea { margin-top: .2rem; color: var(
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); width: min(640px, 94vw); padding: 1rem; }
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .login { max-width: 420px; margin: 12vh auto; display: grid; gap: .8rem; }
-.items-edit { display: grid; gap: .5rem; margin: .5rem 0 1rem; }
-.items-edit .line { display: grid; grid-template-columns: 3fr 70px 110px auto; gap: .5rem; align-items: end; }
+.item-card { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem; margin-bottom: .75rem; background: var(--card); }
+.item-card > summary { display: flex; align-items: center; gap: .75rem; cursor: pointer; margin-bottom: .5rem; }
+.item-card > summary .title { flex: 1; font-weight: 600; }

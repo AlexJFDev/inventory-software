@@ -21,10 +21,17 @@ paths:
       summary: Dashboard totals
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Summary' } } } }
+  /item-types:
+    get:
+      summary: Catalog of item types and each type's fields (the web forms are built from this)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ItemType' } } } } }
   /items:
     get:
       summary: List inventory rows
       parameters:
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/ItemKind' } }
+        - { name: serial, in: query, description: Exact serial number (case-insensitive), schema: { type: string } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/ItemStatus' } }
         - { name: purchase_id, in: query, schema: { type: integer } }
         - { name: q, in: query, schema: { type: string } }
@@ -135,15 +142,20 @@ components:
       properties:
         error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } }
     ItemStatus: { type: string, enum: [held, in-build, listed, sold, discarded] }
+    ItemKind: { type: string, enum: [cpu, gpu, memory, storage, motherboard, psu, case, cooler, fan, network, controller, system, other] }
     Item:
       type: object
-      required: [id, description, quantity, status, cost_basis_cents]
+      required: [id, description, kind, quantity, status, cost_basis_cents, specs]
       properties:
         id: { type: integer }
         purchase_id: { type: [integer, 'null'] }
         description: { type: string }
-        details: { type: string }
-        kind: { type: string }
+        details: { type: string, description: Open-ended notes }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        manufacturer: { type: string }
+        model: { type: string, description: Model / part number; what you match comps on }
+        serial_number: { type: string, description: One unit only; quantity must be 1 }
+        specs: { $ref: '#/components/schemas/Specs' }
         condition: { type: string }
         quantity: { type: integer }
         status: { $ref: '#/components/schemas/ItemStatus' }
@@ -157,13 +169,37 @@ components:
         purchase_id: { type: integer }
         description: { type: string }
         details: { type: string }
-        kind: { type: string }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        manufacturer: { type: string }
+        model: { type: string }
+        serial_number: { type: string }
+        specs: { $ref: '#/components/schemas/Specs' }
         condition: { type: string }
         quantity: { type: integer, minimum: 1 }
         status: { $ref: '#/components/schemas/ItemStatus' }
         location: { type: string }
         est_value_cents: { type: [integer, 'null'] }
         cost_basis_cents: { type: integer, description: Only for items with no purchase }
+    Specs:
+      type: object
+      description: Type-specific fields, validated against that kind's definition from GET /item-types
+      additionalProperties: { oneOf: [{ type: string }, { type: number }, { type: boolean }] }
+    FieldDef:
+      type: object
+      required: [key, label, type]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        type: { type: string, enum: [text, number, select, boolean] }
+        options: { type: array, items: { type: string } }
+        unit: { type: string }
+    ItemType:
+      type: object
+      required: [kind, label, fields]
+      properties:
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        label: { type: string }
+        fields: { type: array, items: { $ref: '#/components/schemas/FieldDef' } }
     Purchase:
       type: object
       required: [id, date, description, paid_cents]

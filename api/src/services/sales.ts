@@ -2,7 +2,7 @@ import type { DB } from '../db/index.ts';
 import { tx } from '../db/index.ts';
 import { badRequest, notFound } from '../errors.ts';
 import { asObject, date, int, text } from '../validate.ts';
-import { getItem, splitItemRaw, type Item } from './items.ts';
+import { getItem, hydrateItem, splitItemRaw, type Item } from './items.ts';
 
 export interface Sale {
   id: number;
@@ -25,7 +25,7 @@ export interface SaleView extends Sale {
 function view(db: DB, s: Sale): SaleView {
   const items = db.prepare(
     'SELECT i.* FROM items i JOIN sale_items si ON si.item_id = i.id WHERE si.sale_id = ? ORDER BY i.id',
-  ).all(s.id) as unknown as Item[];
+  ).all(s.id).map(hydrateItem);
   const cost = items.reduce((a, i) => a + i.cost_basis_cents, 0);
   const earnings = s.price_cents - s.fees_cents - s.shipping_cents;
   return { ...s, earnings_cents: earnings, cost_basis_cents: cost, profit_cents: earnings - cost, items };

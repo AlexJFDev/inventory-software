@@ -86,17 +86,18 @@ function sourceOf(link: string): string {
 }
 
 function kindOf(d: string): string {
-  const s = d.toLowerCase();
+  // Ignore parenthetical notes: "512GB NVMe SSD (server lot)" is storage, not a server.
+  const s = d.replace(/\([^)]*\)/g, ' ').toLowerCase();
   if (/psu|power supply|\b\d{3,4}w\b/.test(s)) return 'psu';
-  if (/poweredge|server/.test(s)) return 'server';
+  if (/poweredge|server/.test(s)) return 'system';
   if (/aio|cooler/.test(s)) return 'cooler';
   if (/\bcase\b/.test(s)) return 'case';
+  if (/hba|perc|raid|boss-s1/.test(s)) return 'controller';
   if (/gtx|rtx|radeon|geforce|\bgpu\b/.test(s)) return 'gpu';
   if (/ryzen|core i\d|xeon|\bcpu\b|processor/.test(s)) return 'cpu';
-  if (/ddr\d|\bram\b/.test(s)) return 'ram';
-  if (/ssd|nvme|hdd|m\.2|boss/.test(s)) return 'storage';
+  if (/ddr\d|\bram\b/.test(s)) return 'memory';
+  if (/ssd|nvme|hdd|m\.2/.test(s)) return 'storage';
   if (/motherboard|\bb\d{3}|\bx\d{3}|\bz\d{2,3}|h97/.test(s)) return 'motherboard';
-  if (/hba|perc|raid/.test(s)) return 'controller';
   return 'other';
 }
 

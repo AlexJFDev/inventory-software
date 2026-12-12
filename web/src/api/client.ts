@@ -3,6 +3,10 @@ import type { components } from './schema';
 export type Item = components['schemas']['Item'];
 export type ItemInput = components['schemas']['ItemInput'];
 export type ItemStatus = components['schemas']['ItemStatus'];
+export type ItemKind = components['schemas']['ItemKind'];
+export type ItemType = components['schemas']['ItemType'];
+export type FieldDef = components['schemas']['FieldDef'];
+export type Specs = components['schemas']['Specs'];
 export type Purchase = components['schemas']['Purchase'];
 export type PurchaseDetail = components['schemas']['PurchaseDetail'];
 export type PurchaseInput = components['schemas']['PurchaseInput'];
@@ -60,10 +64,12 @@ export async function request<T>(method: string, path: string, body?: unknown): 
 
 export const api = {
   summary: () => request<Summary>('GET', '/summary'),
-  items: (f: { status?: string; q?: string; purchase_id?: number } = {}) => {
+  itemTypes: () => request<ItemType[]>('GET', '/item-types'),
+  items: (f: { status?: string; q?: string; purchase_id?: number; kind?: string } = {}) => {
     const p = new URLSearchParams();
     if (f.status) p.set('status', f.status);
     if (f.q) p.set('q', f.q);
+    if (f.kind) p.set('kind', f.kind);
     if (f.purchase_id !== undefined) p.set('purchase_id', String(f.purchase_id));
     return request<Item[]>('GET', `/items${p.size ? `?${p}` : ''}`);
   },
