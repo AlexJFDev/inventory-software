@@ -93,3 +93,25 @@ CREATE TABLE IF NOT EXISTS listing_items (
 );
 CREATE INDEX IF NOT EXISTS idx_listing_items_listing ON listing_items(listing_id);
 CREATE INDEX IF NOT EXISTS idx_listing_items_kind ON listing_items(kind);
+
+-- Price comps: one observed price for a component (a listing seen somewhere, a sold price...).
+-- Typed like inventory items so a price check can match on type, manufacturer, model and specs.
+CREATE TABLE IF NOT EXISTS comps (
+  id             INTEGER PRIMARY KEY,
+  kind           TEXT NOT NULL DEFAULT 'other',      -- see src/itemTypes.ts
+  manufacturer   TEXT NOT NULL DEFAULT '',
+  model          TEXT NOT NULL DEFAULT '',
+  description    TEXT NOT NULL DEFAULT '',           -- title as listed
+  specs          TEXT NOT NULL DEFAULT '{}',         -- JSON, validated against the kind's fields
+  condition      TEXT NOT NULL DEFAULT '',
+  price_cents    INTEGER NOT NULL CHECK (price_cents >= 0),  -- total as listed
+  quantity       INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0), -- units that price covers (2x16GB kit = 2)
+  price_type     TEXT NOT NULL DEFAULT 'sold' CHECK (price_type IN ('sold','asking')),
+  source         TEXT NOT NULL DEFAULT '',           -- ebay, facebook-marketplace, offerup...
+  url            TEXT NOT NULL DEFAULT '',
+  retrieved_date TEXT NOT NULL,                      -- YYYY-MM-DD, when you saw/retrieved it
+  notes          TEXT NOT NULL DEFAULT '',
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_comps_kind ON comps(kind);
+CREATE INDEX IF NOT EXISTS idx_comps_date ON comps(retrieved_date);

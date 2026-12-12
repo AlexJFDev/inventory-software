@@ -51,6 +51,13 @@ async function save() {
   }
 }
 
+function priceCheck() {
+  if (!props.item) return;
+  const i = props.item;
+  const words = [i.manufacturer, i.model].filter(Boolean).join(' ') || i.description;
+  router.push({ name: 'prices', query: { kind: i.kind, q: words } });
+}
+
 async function remove() {
   if (!props.item || !confirm(`Delete "${props.item.description}"?`)) return;
   error.value = '';
@@ -85,6 +92,7 @@ async function remove() {
         <button type="button" @click="dlg?.close()">Cancel</button>
         <button v-if="item && !isSold && item.status !== 'discarded'" type="button"
           @click="router.push({ name: 'sales', query: { item: String(item.id) } })">Sell…</button>
+        <button v-if="item" type="button" @click="priceCheck">Price check</button>
         <span class="grow" />
         <button v-if="item && !isSold" type="button" class="danger" @click="remove">Delete</button>
       </div>

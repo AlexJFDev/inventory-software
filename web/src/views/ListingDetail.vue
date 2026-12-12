@@ -95,7 +95,7 @@ const marginColor = (c: number | null | undefined) => (c == null ? undefined : c
 
       <h2>Components</h2>
       <table>
-        <thead><tr><th>Type</th><th>Description</th><th class="num">Qty</th><th class="num">Est. each</th></tr></thead>
+        <thead><tr><th>Type</th><th>Description</th><th class="num">Qty</th><th class="num">Est. each</th><th></th></tr></thead>
         <tbody>
           <tr v-for="i in l.items" :key="i.id">
             <td>{{ types.label(i.kind) }}</td>
@@ -107,8 +107,9 @@ const marginColor = (c: number | null | undefined) => (c == null ? undefined : c
             </td>
             <td class="num">{{ i.quantity }}</td>
             <td class="num">{{ fmt(i.est_value_cents) }}</td>
+            <td><RouterLink :to="{ name: 'prices', query: { kind: i.kind, q: [i.manufacturer, i.model].filter(Boolean).join(' ') || i.description } }">Price check</RouterLink></td>
           </tr>
-          <tr v-if="!l.items.length"><td colspan="4" class="muted">No components logged. Edit the listing to add what's in it.</td></tr>
+          <tr v-if="!l.items.length"><td colspan="5" class="muted">No components logged. Edit the listing to add what's in it.</td></tr>
         </tbody>
       </table>
     </template>

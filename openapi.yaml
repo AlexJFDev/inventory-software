@@ -140,6 +140,46 @@ paths:
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/ConvertResult' } } } }
         default: { $ref: '#/components/responses/Error' }
+  /comps:
+    post:
+      summary: Add a price comp (one observed price for a component)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CompInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Comp' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /comps/batch:
+    post:
+      summary: Add up to 500 comps in one all-or-nothing request
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [comps], properties: { comps: { type: array, items: { $ref: '#/components/schemas/CompInput' } } } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Comp' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /comps/estimate:
+    post:
+      summary: >
+        Price check. Every filter is optional and they combine with AND, so you can go broad (just text)
+        or narrow (kind + specs + manufacturer + recency). Statistics use per-unit prices.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CompQuery' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PriceCheck' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /comps/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Comp' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CompInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Comp' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Error' }
   /sales:
     get:
       responses:
@@ -298,6 +338,123 @@ components:
       properties:
         listing: { $ref: '#/components/schemas/Listing' }
         purchase: { $ref: '#/components/schemas/PurchaseDetail' }
+    PriceType: { type: string, enum: [sold, asking] }
+    CompInput:
+      type: object
+      description: At least one of description, manufacturer or model is required on create, plus price_cents.
+      properties:
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        manufacturer: { type: string }
+        model: { type: string }
+        description: { type: string, description: Title as listed }
+        specs: { $ref: '#/components/schemas/Specs' }
+        condition: { type: string }
+        price_cents: { type: integer, minimum: 0, description: Total price as listed }
+        quantity: { type: integer, minimum: 1, description: Units that price covers (a 2x16GB kit is 2) }
+        price_type: { $ref: '#/components/schemas/PriceType' }
+        source: { type: string }
+        url: { type: string }
+        retrieved_date: { type: string, format: date, description: Defaults to today }
+        notes: { type: string }
+    Comp:
+      type: object
+      required: [id, kind, manufacturer, model, description, specs, condition, price_cents, quantity, price_type, source, url, retrieved_date, notes, unit_price_cents]
+      properties:
+        id: { type: integer }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        manufacturer: { type: string }
+        model: { type: string }
+        description: { type: string, description: Title as listed }
+        specs: { $ref: '#/components/schemas/Specs' }
+        condition: { type: string }
+        price_cents: { type: integer, description: Total price as listed }
+        quantity: { type: integer, description: Units that price covers }
+        price_type: { $ref: '#/components/schemas/PriceType' }
+        source: { type: string }
+        url: { type: string }
+        retrieved_date: { type: string, format: date }
+        notes: { type: string }
+        created_at: { type: string }
+        unit_price_cents: { type: integer, description: price / quantity; what all statistics use }
+    SpecFilter:
+      description: An exact value, or { min, max } for number fields. Text fields match as contained words.
+      oneOf:
+        - { type: string }
+        - { type: number }
+        - { type: boolean }
+        - { type: object, properties: { min: { type: number }, max: { type: number } } }
+    CompQuery:
+      type: object
+      properties:
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        q: { type: string, description: 'Whole-word search, e.g. "rtx 4060 ti -oem". A -word excludes. Matches description, manufacturer, model and spec values (numbers with units become words like 8gb).' }
+        manufacturer: { type: string }
+        model: { type: string }
+        specs: { type: object, description: Needs kind. Keys are that type's fields., additionalProperties: { $ref: '#/components/schemas/SpecFilter' } }
+        condition: { type: string }
+        price_type: { $ref: '#/components/schemas/PriceType' }
+        source: { type: string }
+        days: { type: integer, minimum: 1, description: Only comps retrieved within this many days }
+        since: { type: string, format: date, description: Only comps retrieved on or after this date (overrides days) }
+        ignore_outliers: { type: boolean, description: Leave 1.5xIQR outliers out of the statistics }
+        exclude_ids: { type: array, items: { type: integer }, description: Comps to leave out of the statistics }
+    Stats:
+      type: object
+      required: [n, mean_cents, median_cents, min_cents, max_cents, p25_cents, p75_cents, stddev_cents]
+      properties:
+        n: { type: integer }
+        mean_cents: { type: integer }
+        median_cents: { type: integer }
+        min_cents: { type: integer }
+        max_cents: { type: integer }
+        p25_cents: { type: integer }
+        p75_cents: { type: integer }
+        stddev_cents: { type: integer }
+    CompHit:
+      allOf:
+        - { $ref: '#/components/schemas/Comp' }
+        - type: object
+          required: [age_days, outlier, excluded, included]
+          properties:
+            age_days: { type: integer }
+            outlier: { type: boolean }
+            excluded: { type: boolean, description: Removed via exclude_ids }
+            included: { type: boolean, description: Counted in the statistics }
+            vs_mean_pct: { type: [number, 'null'] }
+    FacetValue:
+      type: object
+      required: [value, count, mean_cents]
+      properties:
+        value: { type: string }
+        count: { type: integer }
+        mean_cents: { type: integer }
+    PriceCheck:
+      type: object
+      required: [query, matched, included, stats, by_price_type, trend, comps, truncated, facets]
+      properties:
+        query: { type: object, additionalProperties: true }
+        matched: { type: integer, description: Comps matching the filters }
+        included: { type: integer, description: Comps used for the statistics }
+        stats: { oneOf: [{ $ref: '#/components/schemas/Stats' }, { type: 'null' }] }
+        by_price_type:
+          type: object
+          properties:
+            sold: { $ref: '#/components/schemas/Stats' }
+            asking: { $ref: '#/components/schemas/Stats' }
+        trend:
+          type: object
+          properties:
+            last_30d: { oneOf: [{ $ref: '#/components/schemas/Stats' }, { type: 'null' }] }
+            before: { oneOf: [{ $ref: '#/components/schemas/Stats' }, { type: 'null' }] }
+            change_pct: { type: [number, 'null'] }
+        newest_date: { type: [string, 'null'] }
+        oldest_date: { type: [string, 'null'] }
+        comps: { type: array, items: { $ref: '#/components/schemas/CompHit' } }
+        truncated: { type: boolean }
+        facets:
+          type: object
+          description: For each attribute (manufacturer, condition, spec.<field>...) the values among included comps, to show how to narrow
+          additionalProperties: { type: array, items: { $ref: '#/components/schemas/FacetValue' } }
     Specs:
       type: object
       description: Type-specific fields, validated against that kind's definition from GET /item-types

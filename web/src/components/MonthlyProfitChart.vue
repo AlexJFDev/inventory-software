@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import type { Sale } from '../api/client';
 import { fmt } from '../money';
+import { niceScale, shortMoney } from '../chartUtils';
 
 const props = defineProps<{ sales: Sale[] }>();
 
@@ -34,19 +35,6 @@ const months = computed<Month[]>(() => {
   return out.slice(-12);
 });
 
-// Nice axis: round the range outward to 1/2/5 x 10^n steps.
-function niceScale(lo: number, hi: number) {
-  const span = Math.max(hi - lo, 100);
-  const raw = span / 4;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map((k) => k * mag).find((s) => s >= raw) ?? 10 * mag;
-  const min = Math.floor(lo / step) * step;
-  const max = Math.ceil(hi / step) * step;
-  const ticks: number[] = [];
-  for (let t = min; t <= max + 1e-6; t += step) ticks.push(t);
-  return { min, max, ticks };
-}
-
 const W = 960, H = 240, L = 64, R = 12, T = 12, B = 30;
 const scale = computed(() => {
   const vals = months.value.map((m) => m.profit);
@@ -69,11 +57,7 @@ function path(i: number, v: number): string {
     : `M${x0},${base}V${end - r}Q${x0},${end} ${x0 + r},${end}H${x1 - r}Q${x1},${end} ${x1},${end - r}V${base}Z`;
 }
 
-const short = (c: number) => {
-  const d = Math.abs(c) / 100;
-  const s = d >= 1000 ? `${+(d / 1000).toFixed(1)}k` : `${Math.round(d)}`;
-  return `${c < 0 ? '−' : ''}$${s}`;
-};
+const short = shortMoney;
 
 const hover = ref<number | null>(null);
 const tip = ref({ x: 0, y: 0 });

@@ -9,6 +9,7 @@ import * as sales from '../services/sales.ts';
 import { summary } from '../services/summary.ts';
 import { ITEM_TYPES } from '../itemTypes.ts';
 import * as listings from '../services/listings.ts';
+import * as comps from '../services/comps.ts';
 
 export interface Config {
   tokenHash: string; // sha256 hex of the API token
@@ -76,6 +77,13 @@ route('GET', '/listings/:id', ({ db, params }) => ({ data: listings.getListing(d
 route('PATCH', '/listings/:id', ({ db, params, body }) => ({ data: listings.updateListing(db, id(params[0]), body()) }));
 route('DELETE', '/listings/:id', ({ db, params }) => { listings.deleteListing(db, id(params[0])); return { status: 204 }; });
 route('POST', '/listings/:id/purchase', ({ db, params, body }) => ({ status: 201, data: listings.convertToPurchase(db, id(params[0]), body()) }));
+
+route('POST', '/comps', ({ db, body }) => ({ status: 201, data: comps.createComp(db, body()) }));
+route('POST', '/comps/batch', ({ db, body }) => ({ status: 201, data: comps.createComps(db, body()) }));
+route('POST', '/comps/estimate', ({ db, body }) => ({ data: comps.priceCheck(db, body()) }));
+route('GET', '/comps/:id', ({ db, params }) => ({ data: comps.getComp(db, id(params[0])) }));
+route('PATCH', '/comps/:id', ({ db, params, body }) => ({ data: comps.updateComp(db, id(params[0]), body()) }));
+route('DELETE', '/comps/:id', ({ db, params }) => { comps.deleteComp(db, id(params[0])); return { status: 204 }; });
 
 route('GET', '/sales', ({ db }) => ({ data: sales.listSales(db) }));
 route('POST', '/sales', ({ db, body }) => ({ status: 201, data: sales.createSale(db, body()) }));

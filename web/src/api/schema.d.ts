@@ -668,6 +668,217 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a price comp (one observed price for a component) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comp"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comps/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add up to 500 comps in one all-or-nothing request */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        comps: components["schemas"]["CompInput"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comp"][];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comps/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Price check. Every filter is optional and they combine with AND, so you can go broad (just text) or narrow (kind + specs + manufacturer + recency). Statistics use per-unit prices. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompQuery"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PriceCheck"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comps/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comp"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comp"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
     "/sales": {
         parameters: {
             query?: never;
@@ -946,6 +1157,135 @@ export interface components {
         ConvertResult: {
             listing: components["schemas"]["Listing"];
             purchase: components["schemas"]["PurchaseDetail"];
+        };
+        /** @enum {string} */
+        PriceType: "sold" | "asking";
+        /** @description At least one of description, manufacturer or model is required on create, plus price_cents. */
+        CompInput: {
+            kind?: components["schemas"]["ItemKind"];
+            manufacturer?: string;
+            model?: string;
+            /** @description Title as listed */
+            description?: string;
+            specs?: components["schemas"]["Specs"];
+            condition?: string;
+            /** @description Total price as listed */
+            price_cents?: number;
+            /** @description Units that price covers (a 2x16GB kit is 2) */
+            quantity?: number;
+            price_type?: components["schemas"]["PriceType"];
+            source?: string;
+            url?: string;
+            /**
+             * Format: date
+             * @description Defaults to today
+             */
+            retrieved_date?: string;
+            notes?: string;
+        };
+        Comp: {
+            id: number;
+            kind: components["schemas"]["ItemKind"];
+            manufacturer: string;
+            model: string;
+            /** @description Title as listed */
+            description: string;
+            specs: components["schemas"]["Specs"];
+            condition: string;
+            /** @description Total price as listed */
+            price_cents: number;
+            /** @description Units that price covers */
+            quantity: number;
+            price_type: components["schemas"]["PriceType"];
+            source: string;
+            url: string;
+            /** Format: date */
+            retrieved_date: string;
+            notes: string;
+            created_at?: string;
+            /** @description price / quantity; what all statistics use */
+            unit_price_cents: number;
+        };
+        /** @description An exact value, or { min, max } for number fields. Text fields match as contained words. */
+        SpecFilter: string | number | boolean | {
+            min?: number;
+            max?: number;
+        };
+        CompQuery: {
+            kind?: components["schemas"]["ItemKind"];
+            /** @description Whole-word search, e.g. "rtx 4060 ti -oem". A -word excludes. Matches description, manufacturer, model and spec values (numbers with units become words like 8gb). */
+            q?: string;
+            manufacturer?: string;
+            model?: string;
+            /** @description Needs kind. Keys are that type's fields. */
+            specs?: {
+                [key: string]: components["schemas"]["SpecFilter"];
+            };
+            condition?: string;
+            price_type?: components["schemas"]["PriceType"];
+            source?: string;
+            /** @description Only comps retrieved within this many days */
+            days?: number;
+            /**
+             * Format: date
+             * @description Only comps retrieved on or after this date (overrides days)
+             */
+            since?: string;
+            /** @description Leave 1.5xIQR outliers out of the statistics */
+            ignore_outliers?: boolean;
+            /** @description Comps to leave out of the statistics */
+            exclude_ids?: number[];
+        };
+        Stats: {
+            n: number;
+            mean_cents: number;
+            median_cents: number;
+            min_cents: number;
+            max_cents: number;
+            p25_cents: number;
+            p75_cents: number;
+            stddev_cents: number;
+        };
+        CompHit: components["schemas"]["Comp"] & {
+            age_days: number;
+            outlier: boolean;
+            /** @description Removed via exclude_ids */
+            excluded: boolean;
+            /** @description Counted in the statistics */
+            included: boolean;
+            vs_mean_pct?: number | null;
+        };
+        FacetValue: {
+            value: string;
+            count: number;
+            mean_cents: number;
+        };
+        PriceCheck: {
+            query: {
+                [key: string]: unknown;
+            };
+            /** @description Comps matching the filters */
+            matched: number;
+            /** @description Comps used for the statistics */
+            included: number;
+            stats: components["schemas"]["Stats"] | null;
+            by_price_type: {
+                sold?: components["schemas"]["Stats"];
+                asking?: components["schemas"]["Stats"];
+            };
+            trend: {
+                last_30d?: components["schemas"]["Stats"] | null;
+                before?: components["schemas"]["Stats"] | null;
+                change_pct?: number | null;
+            };
+            newest_date?: string | null;
+            oldest_date?: string | null;
+            comps: components["schemas"]["CompHit"][];
+            truncated: boolean;
+            /** @description For each attribute (manufacturer, condition, spec.<field>...) the values among included comps, to show how to narrow */
+            facets: {
+                [key: string]: components["schemas"]["FacetValue"][];
+            };
         };
         /** @description Type-specific fields, validated against that kind's definition from GET /item-types */
         Specs: {
