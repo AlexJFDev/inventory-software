@@ -1,0 +1,237 @@
+openapi: 3.1.0
+info:
+  title: Inventory API
+  version: 0.1.0
+  description: >
+    Inventory, purchases and sales for a small parts-flipping business.
+    Money is integer cents. This file is the only thing the api/ and web/ packages share.
+servers:
+  - url: http://localhost:8787
+security:
+  - bearer: []
+paths:
+  /healthz:
+    get:
+      security: []
+      summary: Liveness check
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean } } } } } }
+  /summary:
+    get:
+      summary: Dashboard totals
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Summary' } } } }
+  /items:
+    get:
+      summary: List inventory rows
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ItemStatus' } }
+        - { name: purchase_id, in: query, schema: { type: integer } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Item' } } } } }
+    post:
+      summary: Add an item (to a purchase, or standalone)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ItemInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Item' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /items/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: One item
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Item' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Edit an item (status 'sold' is set only by recording a sale)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ItemInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Item' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete an item (409 if part of a sale)
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Error' }
+  /items/{id}/split:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: Split units off a row into a new row; cost basis divides exactly
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [quantity], properties: { quantity: { type: integer, minimum: 1 } } } } }
+      responses:
+        '201': { description: The new row, content: { application/json: { schema: { $ref: '#/components/schemas/Item' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /purchases:
+    get:
+      summary: List purchases with cost-basis rollups
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Purchase' } } } } }
+    post:
+      summary: Record a purchase, optionally with its items; paid_cents is allocated across items
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseDetail' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /purchases/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseDetail' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Edit a purchase; changing paid_cents re-allocates basis
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseDetail' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a purchase and its items (409 if any item is sold)
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Error' }
+  /sales:
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Sale' } } } } }
+    post:
+      summary: Record a sale; items become sold. quantity < row quantity splits the row.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SaleInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Sale' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /sales/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Sale' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Edit sale fields (not items)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SaleInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Sale' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a sale; its items return to stock as held
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } }
+    ItemStatus: { type: string, enum: [held, in-build, listed, sold, discarded] }
+    Item:
+      type: object
+      required: [id, description, quantity, status, cost_basis_cents]
+      properties:
+        id: { type: integer }
+        purchase_id: { type: [integer, 'null'] }
+        description: { type: string }
+        details: { type: string }
+        kind: { type: string }
+        condition: { type: string }
+        quantity: { type: integer }
+        status: { $ref: '#/components/schemas/ItemStatus' }
+        location: { type: string }
+        est_value_cents: { type: [integer, 'null'], description: Per-unit hand-typed estimate, used only to split a purchase price }
+        cost_basis_cents: { type: integer, description: Total basis for the row }
+        created_at: { type: string }
+    ItemInput:
+      type: object
+      properties:
+        purchase_id: { type: integer }
+        description: { type: string }
+        details: { type: string }
+        kind: { type: string }
+        condition: { type: string }
+        quantity: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/ItemStatus' }
+        location: { type: string }
+        est_value_cents: { type: [integer, 'null'] }
+        cost_basis_cents: { type: integer, description: Only for items with no purchase }
+    Purchase:
+      type: object
+      required: [id, date, description, paid_cents]
+      properties:
+        id: { type: integer }
+        date: { type: string, format: date }
+        description: { type: string }
+        source: { type: string }
+        link: { type: string }
+        seller: { type: string }
+        ask_cents: { type: [integer, 'null'] }
+        paid_cents: { type: integer }
+        notes: { type: string }
+        item_count: { type: integer }
+        basis_sold_cents: { type: integer }
+        basis_unsold_cents: { type: integer }
+        basis_discarded_cents: { type: integer }
+    PurchaseDetail:
+      allOf:
+        - { $ref: '#/components/schemas/Purchase' }
+        - { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Item' } } } }
+    PurchaseInput:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        description: { type: string }
+        source: { type: string }
+        link: { type: string }
+        seller: { type: string }
+        ask_cents: { type: [integer, 'null'] }
+        paid_cents: { type: integer, minimum: 0 }
+        notes: { type: string }
+        items: { type: array, description: Create only, items: { $ref: '#/components/schemas/ItemInput' } }
+    Sale:
+      type: object
+      required: [id, date, price_cents, earnings_cents, cost_basis_cents, profit_cents]
+      properties:
+        id: { type: integer }
+        date: { type: string, format: date }
+        platform: { type: string }
+        price_cents: { type: integer }
+        fees_cents: { type: integer }
+        shipping_cents: { type: integer }
+        notes: { type: string }
+        earnings_cents: { type: integer, description: price - fees - shipping }
+        cost_basis_cents: { type: integer }
+        profit_cents: { type: integer, description: earnings - cost basis }
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+    SaleInput:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        platform: { type: string }
+        price_cents: { type: integer, minimum: 0 }
+        fees_cents: { type: integer, minimum: 0 }
+        shipping_cents: { type: integer, minimum: 0 }
+        notes: { type: string }
+        items:
+          type: array
+          description: Create only
+          items: { type: object, required: [item_id], properties: { item_id: { type: integer }, quantity: { type: integer, minimum: 1 } } }
+    Summary:
+      type: object
+      properties:
+        total_paid_cents: { type: integer }
+        revenue_cents: { type: integer }
+        fees_and_shipping_cents: { type: integer }
+        realized_profit_cents: { type: integer }
+        on_hand_cost_cents: { type: integer }
+        written_off_cost_cents: { type: integer }
+        items_by_status: { type: object, additionalProperties: { type: integer } }

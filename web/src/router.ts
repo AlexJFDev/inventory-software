@@ -1,0 +1,18 @@
+import { createRouter, createWebHashHistory } from 'vue-router';
+import { storedToken } from './api/client';
+
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: () => import('./views/Login.vue') },
+    { path: '/', name: 'inventory', component: () => import('./views/Inventory.vue') },
+    { path: '/purchases', name: 'purchases', component: () => import('./views/Purchases.vue') },
+    { path: '/purchases/:id(\\d+)', name: 'purchase', component: () => import('./views/PurchaseDetail.vue'), props: true },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+});
+
+router.beforeEach((to) => {
+  if (to.name !== 'login' && !storedToken()) return { name: 'login' };
+  if (to.name === 'login' && storedToken()) return { name: 'inventory' };
+});
