@@ -7,6 +7,7 @@ export type Purchase = components['schemas']['Purchase'];
 export type PurchaseDetail = components['schemas']['PurchaseDetail'];
 export type PurchaseInput = components['schemas']['PurchaseInput'];
 export type Sale = components['schemas']['Sale'];
+export type SaleInput = components['schemas']['SaleInput'];
 export type Summary = components['schemas']['Summary'];
 
 const TOKEN_KEY = 'inventory.token';
@@ -74,4 +75,9 @@ export const api = {
   createPurchase: (b: PurchaseInput) => request<PurchaseDetail>('POST', '/purchases', b),
   updatePurchase: (id: number, b: PurchaseInput) => request<PurchaseDetail>('PATCH', `/purchases/${id}`, b),
   deletePurchase: (id: number) => request<void>('DELETE', `/purchases/${id}`),
+  sales: () => request<Sale[]>('GET', '/sales'),
+  sale: (id: number) => request<Sale>('GET', `/sales/${id}`),
+  createSale: (b: SaleInput) => request<Sale>('POST', '/sales', b),
+  updateSale: (id: number, b: SaleInput) => request<Sale>('PATCH', `/sales/${id}`, b),
+  deleteSale: (id: number) => request<void>('DELETE', `/sales/${id}`),
 };

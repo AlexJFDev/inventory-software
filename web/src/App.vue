@@ -12,6 +12,7 @@ const route = useRoute();
     <nav>
       <RouterLink to="/">Inventory</RouterLink>
       <RouterLink to="/purchases">Purchases</RouterLink>
+      <RouterLink to="/sales">Sales</RouterLink>
     </nav>
     <button class="link" @click="auth.logout()">Log out</button>
   </header>

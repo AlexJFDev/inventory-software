@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { api, type Item, type ItemInput, type ItemStatus } from '../api/client';
 import { fmt, toCents, toDollars } from '../money';
 
 const props = defineProps<{ item: Item | null; purchaseId?: number }>();
 const emit = defineEmits<{ saved: []; close: [] }>();
 
+const router = useRouter();
 const dlg = ref<HTMLDialogElement>();
 const error = ref('');
 const busy = ref(false);
@@ -85,6 +87,8 @@ async function remove() {
       <div class="row">
         <button class="primary" :disabled="busy">Save</button>
         <button type="button" @click="dlg?.close()">Cancel</button>
+        <button v-if="item && !isSold && item.status !== 'discarded'" type="button"
+          @click="router.push({ name: 'sales', query: { item: String(item.id) } })">Sell…</button>
         <span class="grow" />
         <button v-if="item && !isSold" type="button" class="danger" @click="remove">Delete</button>
       </div>
