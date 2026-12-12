@@ -11,7 +11,7 @@ import SpecFields from './SpecFields.vue';
  * through the default slot.
  */
 const form = defineModel<ItemForm>({ required: true });
-defineProps<{ lockQuantity?: boolean }>();
+defineProps<{ lockQuantity?: boolean; hideInstance?: boolean }>();
 
 const types = useItemTypes();
 const typeDef = computed(() => types.byKind.get(form.value.kind));
@@ -38,13 +38,14 @@ watch(() => form.value.kind, (next, prev) => {
       <input v-model="form.description" placeholder="Leave blank to use manufacturer + model" />
     </label>
     <SpecFields v-model="form.specs" :type="typeDef" />
-    <label>Serial number
+    <label v-if="!hideInstance">Serial number
       <input v-model="form.serial" :disabled="serialLocked" :placeholder="serialLocked ? 'one unit only' : ''" />
     </label>
     <label>Condition<input v-model="form.condition" /></label>
     <label>Quantity<input v-model="form.quantity" type="number" min="1" :disabled="lockQuantity" /></label>
-    <label>Location<input v-model="form.location" /></label>
-    <label>Estimate per unit ($)<input v-model="form.est" inputmode="decimal" placeholder="splits the purchase price" /></label>
+    <label v-if="!hideInstance">Location<input v-model="form.location" /></label>
+    <label>Estimate per unit ($)<input v-model="form.est" inputmode="decimal"
+      :placeholder="hideInstance ? 'what it is worth' : 'splits the purchase price'" /></label>
     <slot />
     <label style="grid-column: 1 / -1">Notes (anything else)<textarea v-model="form.details" /></label>
   </div>

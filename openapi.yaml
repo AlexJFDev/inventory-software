@@ -99,6 +99,47 @@ paths:
       responses:
         '204': { description: Deleted }
         default: { $ref: '#/components/responses/Error' }
+  /listings:
+    get:
+      summary: Browse marketplace listings (newest viewed first)
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ListingStatus' } }
+        - { name: kind, in: query, description: Listings with a component of this type, schema: { $ref: '#/components/schemas/ItemKind' } }
+        - { name: source, in: query, schema: { type: string } }
+        - { name: max_ask_cents, in: query, schema: { type: integer } }
+        - { name: q, in: query, description: Searches title, seller, place, notes and component fields, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Listing' } } } } }
+    post:
+      summary: Log a listing, optionally with its typed components
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ListingInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Listing' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /listings/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Listing' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Edit a listing. Sending items replaces the whole component list. A bought listing's items are fixed.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ListingInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Listing' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Error' }
+  /listings/{id}/purchase:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: Convert a listing into a purchase. Its components become the purchase's items; the listing becomes bought.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConvertInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/ConvertResult' } } } }
+        default: { $ref: '#/components/responses/Error' }
   /sales:
     get:
       responses:
@@ -180,6 +221,83 @@ components:
         location: { type: string }
         est_value_cents: { type: [integer, 'null'] }
         cost_basis_cents: { type: integer, description: Only for items with no purchase }
+    ListingStatus: { type: string, enum: [watching, planning, bought, passed] }
+    ListingItem:
+      type: object
+      required: [id, listing_id, description, kind, quantity, specs]
+      properties:
+        id: { type: integer }
+        listing_id: { type: integer }
+        description: { type: string }
+        details: { type: string }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        manufacturer: { type: string }
+        model: { type: string }
+        specs: { $ref: '#/components/schemas/Specs' }
+        condition: { type: string }
+        quantity: { type: integer }
+        est_value_cents: { type: [integer, 'null'], description: Per-unit hand-typed estimate }
+    ListingItemInput:
+      type: object
+      properties:
+        description: { type: string, description: Defaults to manufacturer + model }
+        details: { type: string }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        manufacturer: { type: string }
+        model: { type: string }
+        specs: { $ref: '#/components/schemas/Specs' }
+        condition: { type: string }
+        quantity: { type: integer, minimum: 1 }
+        est_value_cents: { type: [integer, 'null'] }
+    Listing:
+      type: object
+      required: [id, title, status, items, items_without_est]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        link: { type: string }
+        source: { type: string }
+        seller: { type: string }
+        place: { type: string }
+        distance_miles: { type: [number, 'null'] }
+        ask_cents: { type: [integer, 'null'] }
+        listed_date: { type: [string, 'null'], format: date }
+        viewed_date: { type: [string, 'null'], format: date }
+        status: { $ref: '#/components/schemas/ListingStatus' }
+        notes: { type: string }
+        purchase_id: { type: [integer, 'null'] }
+        items: { type: array, items: { $ref: '#/components/schemas/ListingItem' } }
+        est_total_cents: { type: [integer, 'null'], description: Sum of estimate x quantity over components that have one }
+        items_without_est: { type: integer }
+        margin_cents: { type: [integer, 'null'], description: est_total - ask, when both are known }
+    ListingInput:
+      type: object
+      properties:
+        title: { type: string }
+        link: { type: string }
+        source: { type: string }
+        seller: { type: string }
+        place: { type: string }
+        distance_miles: { type: [number, 'null'] }
+        ask_cents: { type: [integer, 'null'] }
+        listed_date: { type: [string, 'null'], format: date }
+        viewed_date: { type: [string, 'null'], format: date }
+        status: { $ref: '#/components/schemas/ListingStatus' }
+        notes: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/ListingItemInput' } }
+    ConvertInput:
+      type: object
+      required: [date, paid_cents]
+      properties:
+        date: { type: string, format: date }
+        paid_cents: { type: integer, minimum: 0 }
+        notes: { type: string }
+    ConvertResult:
+      type: object
+      required: [listing, purchase]
+      properties:
+        listing: { $ref: '#/components/schemas/Listing' }
+        purchase: { $ref: '#/components/schemas/PurchaseDetail' }
     Specs:
       type: object
       description: Type-specific fields, validated against that kind's definition from GET /item-types

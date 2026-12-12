@@ -12,6 +12,7 @@ const route = useRoute();
     <nav>
       <RouterLink to="/">Dashboard</RouterLink>
       <RouterLink to="/inventory">Inventory</RouterLink>
+      <RouterLink to="/marketplace">Marketplace</RouterLink>
       <RouterLink to="/purchases">Purchases</RouterLink>
       <RouterLink to="/sales">Sales</RouterLink>
     </nav>

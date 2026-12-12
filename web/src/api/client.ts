@@ -13,6 +13,13 @@ export type PurchaseInput = components['schemas']['PurchaseInput'];
 export type Sale = components['schemas']['Sale'];
 export type SaleInput = components['schemas']['SaleInput'];
 export type Summary = components['schemas']['Summary'];
+export type Listing = components['schemas']['Listing'];
+export type ListingInput = components['schemas']['ListingInput'];
+export type ListingItem = components['schemas']['ListingItem'];
+export type ListingItemInput = components['schemas']['ListingItemInput'];
+export type ListingStatus = components['schemas']['ListingStatus'];
+export type ConvertInput = components['schemas']['ConvertInput'];
+export type ConvertResult = components['schemas']['ConvertResult'];
 
 const TOKEN_KEY = 'inventory.token';
 const URL_KEY = 'inventory.apiUrl';
@@ -81,6 +88,16 @@ export const api = {
   createPurchase: (b: PurchaseInput) => request<PurchaseDetail>('POST', '/purchases', b),
   updatePurchase: (id: number, b: PurchaseInput) => request<PurchaseDetail>('PATCH', `/purchases/${id}`, b),
   deletePurchase: (id: number) => request<void>('DELETE', `/purchases/${id}`),
+  listings: (f: { status?: string; kind?: string; source?: string; q?: string; max_ask_cents?: number } = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v));
+    return request<Listing[]>('GET', `/listings${p.size ? `?${p}` : ''}`);
+  },
+  listing: (id: number) => request<Listing>('GET', `/listings/${id}`),
+  createListing: (b: ListingInput) => request<Listing>('POST', '/listings', b),
+  updateListing: (id: number, b: ListingInput) => request<Listing>('PATCH', `/listings/${id}`, b),
+  deleteListing: (id: number) => request<void>('DELETE', `/listings/${id}`),
+  convertListing: (id: number, b: ConvertInput) => request<ConvertResult>('POST', `/listings/${id}/purchase`, b),
   sales: () => request<Sale[]>('GET', '/sales'),
   sale: (id: number) => request<Sale>('GET', `/sales/${id}`),
   createSale: (b: SaleInput) => request<Sale>('POST', '/sales', b),

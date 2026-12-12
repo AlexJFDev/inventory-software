@@ -56,3 +56,40 @@ CREATE TABLE IF NOT EXISTS sale_items (
   item_id INTEGER NOT NULL UNIQUE REFERENCES items(id),
   PRIMARY KEY (sale_id, item_id)
 );
+
+-- Marketplace listings you are watching, planning to buy, bought, or passed on.
+-- Components use the same item types as inventory (see src/itemTypes.ts) so they can be matched later.
+CREATE TABLE IF NOT EXISTS listings (
+  id             INTEGER PRIMARY KEY,
+  title          TEXT NOT NULL,
+  link           TEXT NOT NULL DEFAULT '',
+  source         TEXT NOT NULL DEFAULT '',   -- facebook-marketplace, offerup, ebay, craigslist...
+  seller         TEXT NOT NULL DEFAULT '',
+  place          TEXT NOT NULL DEFAULT '',   -- town / area as listed
+  distance_miles REAL CHECK (distance_miles IS NULL OR distance_miles >= 0),
+  ask_cents      INTEGER CHECK (ask_cents IS NULL OR ask_cents >= 0),
+  listed_date    TEXT,                        -- YYYY-MM-DD, when the seller posted it
+  viewed_date    TEXT,                        -- YYYY-MM-DD, when you looked
+  status         TEXT NOT NULL DEFAULT 'watching'
+                 CHECK (status IN ('watching','planning','bought','passed')),
+  notes          TEXT NOT NULL DEFAULT '',
+  purchase_id    INTEGER REFERENCES purchases(id),  -- set when converted to a purchase
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_listings_status ON listings(status);
+
+CREATE TABLE IF NOT EXISTS listing_items (
+  id              INTEGER PRIMARY KEY,
+  listing_id      INTEGER NOT NULL REFERENCES listings(id),
+  description     TEXT NOT NULL,
+  details         TEXT NOT NULL DEFAULT '',
+  kind            TEXT NOT NULL DEFAULT 'other',
+  manufacturer    TEXT NOT NULL DEFAULT '',
+  model           TEXT NOT NULL DEFAULT '',
+  specs           TEXT NOT NULL DEFAULT '{}',
+  condition       TEXT NOT NULL DEFAULT '',
+  quantity        INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  est_value_cents INTEGER CHECK (est_value_cents IS NULL OR est_value_cents >= 0)  -- per unit, hand-typed
+);
+CREATE INDEX IF NOT EXISTS idx_listing_items_listing ON listing_items(listing_id);
+CREATE INDEX IF NOT EXISTS idx_listing_items_kind ON listing_items(kind);

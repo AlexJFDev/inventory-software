@@ -9,6 +9,8 @@ export const router = createRouter({
     { path: '/inventory', name: 'inventory', component: () => import('./views/Inventory.vue') },
     { path: '/purchases', name: 'purchases', component: () => import('./views/Purchases.vue') },
     { path: '/purchases/:id(\\d+)', name: 'purchase', component: () => import('./views/PurchaseDetail.vue'), props: true },
+    { path: '/marketplace', name: 'marketplace', component: () => import('./views/Marketplace.vue') },
+    { path: '/marketplace/:id(\\d+)', name: 'listing', component: () => import('./views/ListingDetail.vue'), props: true },
     { path: '/sales', name: 'sales', component: () => import('./views/Sales.vue') },
     { path: '/sales/:id(\\d+)', name: 'sale', component: () => import('./views/SaleDetail.vue'), props: true },
     { path: '/:pathMatch(.*)*', redirect: '/' },

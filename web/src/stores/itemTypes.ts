@@ -13,5 +13,18 @@ export const useItemTypes = defineStore('itemTypes', () => {
   }
   const byKind = computed(() => new Map(types.value.map((t) => [t.kind, t])));
   const label = (kind: string) => byKind.value.get(kind as ItemType['kind'])?.label ?? kind;
-  return { types, load, byKind, label };
+  /** "Capacity per module: 16 GB · Type: DDR4" style summary of an item's specs, using the type's field labels. */
+  function describeSpecs(kind: string, specs: Record<string, string | number | boolean> | undefined): string {
+    const def = byKind.value.get(kind as ItemType['kind']);
+    if (!def || !specs) return '';
+    return def.fields
+      .filter((f) => specs[f.key] !== undefined)
+      .map((f) => {
+        const v = specs[f.key];
+        const shown = typeof v === 'boolean' ? (v ? 'yes' : 'no') : `${v}${f.unit ? ` ${f.unit}` : ''}`;
+        return `${f.label}: ${shown}`;
+      })
+      .join(' · ');
+  }
+  return { types, load, byKind, label, describeSpecs };
 });

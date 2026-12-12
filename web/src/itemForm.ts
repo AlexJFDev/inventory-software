@@ -1,4 +1,4 @@
-import type { Item, ItemInput, ItemKind, ItemStatus, ItemType } from './api/client';
+import type { Item, ItemInput, ItemKind, ItemStatus, ItemType, ListingItemInput } from './api/client';
 import { toCents, toDollars } from './money';
 import { fromForm, toForm, type SpecForm } from './specs';
 
@@ -19,7 +19,8 @@ export interface ItemForm {
   specs: SpecForm;
 }
 
-export function newItemForm(item?: Item | null, type?: ItemType): ItemForm {
+/** Accepts an inventory Item or a listing component (which has fewer fields). */
+export function newItemForm(item?: Partial<Item> | null, type?: ItemType): ItemForm {
   return {
     kind: (item?.kind ?? 'other') as ItemKind,
     manufacturer: item?.manufacturer ?? '',
@@ -59,4 +60,10 @@ export function toItemInput(f: ItemForm, type: ItemType | undefined): ItemInput 
     est_value_cents: toCents(f.est) ?? null,
     specs: fromForm(type, f.specs),
   };
+}
+
+/** For marketplace listing components: same fields, minus the ones that only make sense for a unit you own. */
+export function toListingItemInput(f: ItemForm, type: ItemType | undefined): ListingItemInput {
+  const { serial_number: _s, location: _l, ...rest } = toItemInput({ ...f, serial: '', location: '' }, type);
+  return rest;
 }

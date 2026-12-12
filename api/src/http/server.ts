@@ -8,6 +8,7 @@ import * as purchases from '../services/purchases.ts';
 import * as sales from '../services/sales.ts';
 import { summary } from '../services/summary.ts';
 import { ITEM_TYPES } from '../itemTypes.ts';
+import * as listings from '../services/listings.ts';
 
 export interface Config {
   tokenHash: string; // sha256 hex of the API token
@@ -61,6 +62,20 @@ route('POST', '/purchases', ({ db, body }) => ({ status: 201, data: purchases.cr
 route('GET', '/purchases/:id', ({ db, params }) => ({ data: purchases.getPurchase(db, id(params[0])) }));
 route('PATCH', '/purchases/:id', ({ db, params, body }) => ({ data: purchases.updatePurchase(db, id(params[0]), body()) }));
 route('DELETE', '/purchases/:id', ({ db, params }) => { purchases.deletePurchase(db, id(params[0])); return { status: 204 }; });
+
+route('GET', '/listings', ({ db, query }) => {
+  const max = query.get('max_ask_cents');
+  return { data: listings.listListings(db, {
+    status: query.get('status') ?? undefined, kind: query.get('kind') ?? undefined,
+    source: query.get('source') ?? undefined, q: query.get('q') ?? undefined,
+    max_ask_cents: max === null ? undefined : id(max),
+  }) };
+});
+route('POST', '/listings', ({ db, body }) => ({ status: 201, data: listings.createListing(db, body()) }));
+route('GET', '/listings/:id', ({ db, params }) => ({ data: listings.getListing(db, id(params[0])) }));
+route('PATCH', '/listings/:id', ({ db, params, body }) => ({ data: listings.updateListing(db, id(params[0]), body()) }));
+route('DELETE', '/listings/:id', ({ db, params }) => { listings.deleteListing(db, id(params[0])); return { status: 204 }; });
+route('POST', '/listings/:id/purchase', ({ db, params, body }) => ({ status: 201, data: listings.convertToPurchase(db, id(params[0]), body()) }));
 
 route('GET', '/sales', ({ db }) => ({ data: sales.listSales(db) }));
 route('POST', '/sales', ({ db, body }) => ({ status: 201, data: sales.createSale(db, body()) }));

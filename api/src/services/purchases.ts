@@ -43,28 +43,29 @@ export function getPurchase(db: DB, id: number): PurchaseView & { items: Item[] 
   return { ...row, items };
 }
 
-export function createPurchase(db: DB, body: unknown) {
-  return tx(db, () => {
-    const o = asObject(body);
-    const res = db.prepare(
-      'INSERT INTO purchases (date, description, source, link, seller, ask_cents, paid_cents, notes) VALUES (?,?,?,?,?,?,?,?)',
-    ).run(
-      date(o, 'date', { required: true })!,
-      text(o, 'description', { required: true, max: 300 })!,
-      text(o, 'source', { max: 100 }) ?? '',
-      text(o, 'link', { max: 1000 }) ?? '',
-      text(o, 'seller', { max: 200 }) ?? '',
-      int(o, 'ask_cents') ?? null,
-      int(o, 'paid_cents', { required: true })!,
-      text(o, 'notes') ?? '',
-    );
-    const id = Number(res.lastInsertRowid);
-    if (o.items !== undefined) {
-      if (!Array.isArray(o.items)) throw badRequest('items must be an array');
-      for (const it of o.items) createItemRaw(db, { ...asObject(it), purchase_id: id });
-    }
-    return getPurchase(db, id);
-  });
+export const createPurchase = (db: DB, body: unknown) => tx(db, () => createPurchaseRaw(db, body));
+
+/** Not wrapped in a transaction; callers that already hold one (e.g. listing conversion) use this. */
+export function createPurchaseRaw(db: DB, body: unknown) {
+  const o = asObject(body);
+  const res = db.prepare(
+    'INSERT INTO purchases (date, description, source, link, seller, ask_cents, paid_cents, notes) VALUES (?,?,?,?,?,?,?,?)',
+  ).run(
+    date(o, 'date', { required: true })!,
+    text(o, 'description', { required: true, max: 300 })!,
+    text(o, 'source', { max: 100 }) ?? '',
+    text(o, 'link', { max: 1000 }) ?? '',
+    text(o, 'seller', { max: 200 }) ?? '',
+    int(o, 'ask_cents') ?? null,
+    int(o, 'paid_cents', { required: true })!,
+    text(o, 'notes') ?? '',
+  );
+  const id = Number(res.lastInsertRowid);
+  if (o.items !== undefined) {
+    if (!Array.isArray(o.items)) throw badRequest('items must be an array');
+    for (const it of o.items) createItemRaw(db, { ...asObject(it), purchase_id: id });
+  }
+  return getPurchase(db, id);
 }
 
 export function updatePurchase(db: DB, id: number, body: unknown) {
@@ -98,6 +99,8 @@ export function deletePurchase(db: DB, id: number): void {
     const sold = db.prepare("SELECT COUNT(*) AS n FROM items WHERE purchase_id = ? AND status = 'sold'").get(id) as { n: number };
     if (sold.n > 0) throw conflict('purchase has sold items; delete those sales first');
     db.prepare('DELETE FROM items WHERE purchase_id = ?').run(id);
+    // A listing that was converted into this purchase goes back to being a plan.
+    db.prepare("UPDATE listings SET purchase_id = NULL, status = 'planning' WHERE purchase_id = ?").run(id);
     db.prepare('DELETE FROM purchases WHERE id = ?').run(id);
   });
 }

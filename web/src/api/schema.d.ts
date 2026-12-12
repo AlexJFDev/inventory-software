@@ -467,6 +467,207 @@ export interface paths {
         };
         trace?: never;
     };
+    "/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browse marketplace listings (newest viewed first) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["ListingStatus"];
+                    /** @description Listings with a component of this type */
+                    kind?: components["schemas"]["ItemKind"];
+                    source?: string;
+                    max_ask_cents?: number;
+                    /** @description Searches title */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Listing"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Log a listing, optionally with its typed components */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ListingInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Listing"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/listings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Listing"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Edit a listing. Sending items replaces the whole component list. A bought listing's items are fixed. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ListingInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Listing"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/listings/{id}/purchase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Convert a listing into a purchase. Its components become the purchase's items; the listing becomes bought. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConvertInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConvertResult"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sales": {
         parameters: {
             query?: never;
@@ -668,6 +869,83 @@ export interface components {
             est_value_cents?: number | null;
             /** @description Only for items with no purchase */
             cost_basis_cents?: number;
+        };
+        /** @enum {string} */
+        ListingStatus: "watching" | "planning" | "bought" | "passed";
+        ListingItem: {
+            id: number;
+            listing_id: number;
+            description: string;
+            details?: string;
+            kind: components["schemas"]["ItemKind"];
+            manufacturer?: string;
+            model?: string;
+            specs: components["schemas"]["Specs"];
+            condition?: string;
+            quantity: number;
+            /** @description Per-unit hand-typed estimate */
+            est_value_cents?: number | null;
+        };
+        ListingItemInput: {
+            /** @description Defaults to manufacturer + model */
+            description?: string;
+            details?: string;
+            kind?: components["schemas"]["ItemKind"];
+            manufacturer?: string;
+            model?: string;
+            specs?: components["schemas"]["Specs"];
+            condition?: string;
+            quantity?: number;
+            est_value_cents?: number | null;
+        };
+        Listing: {
+            id: number;
+            title: string;
+            link?: string;
+            source?: string;
+            seller?: string;
+            place?: string;
+            distance_miles?: number | null;
+            ask_cents?: number | null;
+            /** Format: date */
+            listed_date?: string | null;
+            /** Format: date */
+            viewed_date?: string | null;
+            status: components["schemas"]["ListingStatus"];
+            notes?: string;
+            purchase_id?: number | null;
+            items: components["schemas"]["ListingItem"][];
+            /** @description Sum of estimate x quantity over components that have one */
+            est_total_cents?: number | null;
+            items_without_est: number;
+            /** @description est_total - ask */
+            margin_cents?: number | null;
+        };
+        ListingInput: {
+            title?: string;
+            link?: string;
+            source?: string;
+            seller?: string;
+            place?: string;
+            distance_miles?: number | null;
+            ask_cents?: number | null;
+            /** Format: date */
+            listed_date?: string | null;
+            /** Format: date */
+            viewed_date?: string | null;
+            status?: components["schemas"]["ListingStatus"];
+            notes?: string;
+            items?: components["schemas"]["ListingItemInput"][];
+        };
+        ConvertInput: {
+            /** Format: date */
+            date: string;
+            paid_cents: number;
+            notes?: string;
+        };
+        ConvertResult: {
+            listing: components["schemas"]["Listing"];
+            purchase: components["schemas"]["PurchaseDetail"];
         };
         /** @description Type-specific fields, validated against that kind's definition from GET /item-types */
         Specs: {

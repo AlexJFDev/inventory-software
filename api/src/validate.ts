@@ -45,3 +45,11 @@ export function oneOf<T extends string>(o: Obj, key: string, allowed: readonly T
   if (!(allowed as readonly string[]).includes(s)) throw badRequest(`${key} must be one of ${allowed.join(', ')}`);
   return s as T;
 }
+
+export function float(o: Obj, key: string, opts: { min?: number; max?: number } = {}): number | undefined {
+  const v = o[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw badRequest(`${key} must be a number`);
+  if (v < (opts.min ?? 0) || v > (opts.max ?? 1e9)) throw badRequest(`${key} is out of range`);
+  return v;
+}
