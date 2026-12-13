@@ -3,7 +3,7 @@
 # Used as the forced command for the GitHub Actions deploy key (see the README).
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/opt/inventory-software}"
+APP_DIR="${APP_DIR:-/opt/inventory/repo}"
 SERVICE="${SERVICE:-inventory-api}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8787/healthz}"
 
