@@ -10,6 +10,7 @@ import { summary } from '../services/summary.ts';
 import { ITEM_TYPES } from '../itemTypes.ts';
 import * as listings from '../services/listings.ts';
 import * as comps from '../services/comps.ts';
+import { handleBody } from '../mcp.ts';
 
 export interface Config {
   tokenHash: string; // sha256 hex of the API token
@@ -135,6 +136,22 @@ export function createApp(db: DB, cfg: Config): Server {
       if (!token || !tokenMatches(token, cfg.tokenHash)) {
         return send(res, 401, { error: { code: 'unauthorized', message: 'missing or invalid token' } },
           { ...cors, 'WWW-Authenticate': 'Bearer' });
+      }
+
+      if (path === '/mcp') {
+        // MCP over streamable HTTP, stateless: POST one JSON-RPC message, get JSON back.
+        // Browsers must not reach it from an origin we don't allow (DNS-rebinding guard from the MCP spec);
+        // non-browser clients send no Origin header.
+        if (origin && !cfg.allowedOrigins.includes(origin)) throw new AppError(403, 'forbidden', 'origin not allowed');
+        if (method !== 'POST') return send(res, 405, { error: { code: 'method_not_allowed', message: 'POST JSON-RPC messages to /mcp' } }, { ...cors, Allow: 'POST' });
+        let msg: unknown;
+        try { msg = JSON.parse((await readBody(req)).toString('utf8')); }
+        catch (e) {
+          if (e instanceof AppError) throw e;
+          return send(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }, cors);
+        }
+        const reply = handleBody(db, msg);
+        return reply === undefined ? send(res, 202, undefined, cors) : send(res, 200, reply, cors);
       }
 
       let matchedPath = false;
