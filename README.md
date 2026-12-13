@@ -1,8 +1,9 @@
 # Inventory Software
 
-Personal software for keeping track of inventory, purchases, sales, marketplace listings, and average prices for a small computer-part flipping business. It replaces a pair of Google Sheets.
+Personal software for keeping track of inventory, builds, purchases, sales, marketplace listings, and average prices for a small computer-part flipping business. It replaces a pair of Google Sheets.
 
 - **Inventory** with typed parts (CPU, GPU, memory, ...), each kind with its own fields, serial numbers, and an open-ended notes field.
+- **Builds**: machines you are assembling. Pick parts from stock (they become `in-build`), track the build from planning to complete, see what essentials it still needs, its cost, and its margin against a target price. Sell a finished build by recording a sale of its parts.
 - **Purchases** that split what you paid across the items you got, so every item has a cost basis.
 - **Sales** with fees and shipping, and profit worked out from the cost basis.
 - **Marketplace** listings you are watching, planning to buy, or passed on, filterable by part type and valued from their components.
@@ -23,7 +24,7 @@ The two halves are deliberately not stuck together. `web/` never imports from `a
 
 A Vue 3 + TypeScript + Vite + Pinia app, served as a static site from GitHub Pages. When opened it shows a plain login screen for a security token. Logging in persists between sessions (the token is kept in the browser's localStorage, and a 401 from the API sends you back to the login screen).
 
-Pages: dashboard, inventory, purchases, marketplace, prices, sales. Forms for each kind of part are built from the API's item-type catalog.
+Pages: dashboard, inventory, builds, purchases, marketplace, prices, sales. Forms for each kind of part are built from the API's item-type catalog.
 
 The API address comes from `VITE_API_URL` at build time and can be overridden at runtime on the login screen. The site uses hash routing and a relative base, so it works under any Pages path.
 
@@ -33,6 +34,7 @@ Plain Node (no runtime dependencies) over SQLite, using Node's built-in TypeScri
 
 - **Money** is integer cents everywhere. Ids are generated integers.
 - **Cost basis**: a purchase's paid amount is split across its items in proportion to their estimated value (by quantity if none have an estimate), rounded so the pieces add up exactly to what was paid.
+- **Builds**: a build owns inventory items through `items.build_id`; a part in a build is `in-build`, and putting it back to `held`/`listed` takes it out. Deleting a build returns its unsold parts to stock. A build's cost, part count and missing essentials are computed on read.
 - **Derived values** (sale earnings, profit, a listing's estimated total and margin) are computed when read and never stored.
 - **Item types** are defined in one place, `api/src/itemTypes.ts`. The API validates items, listings and price comps against it and serves it at `GET /item-types`.
 - **Price checks** use per-unit prices and report mean, median, quartiles, range, spread, outliers (1.5×IQR), a 30-day trend, a sold/asking split, which comps were included, and how to narrow the search.

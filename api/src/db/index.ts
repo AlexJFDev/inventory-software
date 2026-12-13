@@ -39,6 +39,20 @@ function migrate(db: DB): void {
       throw e;
     }
   }
+  if (version < 2) {
+    // Builds: items gain a build_id. (The builds table itself comes from schema.sql.)
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const have = new Set((db.prepare('PRAGMA table_info(items)').all() as { name: string }[]).map((c) => c.name));
+      if (!have.has('build_id')) db.exec('ALTER TABLE items ADD COLUMN build_id INTEGER REFERENCES builds(id)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_items_build ON items(build_id)');
+      db.exec('PRAGMA user_version = 2');
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
 }
 
 /** Run fn in a transaction; roll back on any throw. Not re-entrant. */

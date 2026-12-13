@@ -62,6 +62,19 @@ test('purchase -> sale -> summary over HTTP', async () => {
   assert.equal((await call(`/items/${purchase.items[0].id}`, { method: 'DELETE' })).status, 409);
 });
 
+test('builds over HTTP', async () => {
+  const item = await (await call('/items', { method: 'POST', body: JSON.stringify({ description: 'Case', kind: 'case' }) })).json() as any;
+  const created = await call('/builds', { method: 'POST', body: JSON.stringify({ name: 'HTTP PC', item_ids: [item.id] }) });
+  assert.equal(created.status, 201);
+  const b = await created.json() as any;
+  assert.equal(b.parts.length, 1);
+  assert.equal(((await (await call(`/items?build_id=${b.id}`)).json()) as any[]).length, 1);
+  assert.equal((await call(`/builds/${b.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'testing' }) })).status, 200);
+  assert.equal((await call('/builds?status=bogus')).status, 400);
+  assert.equal((await call(`/builds/${b.id}`, { method: 'DELETE' })).status, 204);
+  assert.equal((await call(`/builds/${b.id}`)).status, 404);
+});
+
 test('bad input is 4xx with JSON errors, never a hang', async () => {
   assert.equal((await call('/purchases', { method: 'POST', body: '{not json' })).status, 400);
   assert.equal((await call('/purchases', { method: 'POST', body: '{}' })).status, 400);

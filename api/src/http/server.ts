@@ -8,6 +8,7 @@ import * as purchases from '../services/purchases.ts';
 import * as sales from '../services/sales.ts';
 import { summary } from '../services/summary.ts';
 import { ITEM_TYPES } from '../itemTypes.ts';
+import * as builds from '../services/builds.ts';
 import * as listings from '../services/listings.ts';
 import * as comps from '../services/comps.ts';
 import { handleBody } from '../mcp.ts';
@@ -42,9 +43,11 @@ route('GET', '/item-types', () => ({ data: ITEM_TYPES }));
 
 route('GET', '/items', ({ db, query }) => {
   const pid = query.get('purchase_id');
+  const bid = query.get('build_id');
   return { data: items.listItems(db, {
     status: query.get('status') ?? undefined,
     purchase_id: pid === null ? undefined : id(pid),
+    build_id: bid === null ? undefined : id(bid),
     q: query.get('q') ?? undefined,
     kind: query.get('kind') ?? undefined,
     serial: query.get('serial') ?? undefined,
@@ -64,6 +67,12 @@ route('POST', '/purchases', ({ db, body }) => ({ status: 201, data: purchases.cr
 route('GET', '/purchases/:id', ({ db, params }) => ({ data: purchases.getPurchase(db, id(params[0])) }));
 route('PATCH', '/purchases/:id', ({ db, params, body }) => ({ data: purchases.updatePurchase(db, id(params[0]), body()) }));
 route('DELETE', '/purchases/:id', ({ db, params }) => { purchases.deletePurchase(db, id(params[0])); return { status: 204 }; });
+
+route('GET', '/builds', ({ db, query }) => ({ data: builds.listBuilds(db, { status: query.get('status') ?? undefined }) }));
+route('POST', '/builds', ({ db, body }) => ({ status: 201, data: builds.createBuild(db, body()) }));
+route('GET', '/builds/:id', ({ db, params }) => ({ data: builds.getBuild(db, id(params[0])) }));
+route('PATCH', '/builds/:id', ({ db, params, body }) => ({ data: builds.updateBuild(db, id(params[0]), body()) }));
+route('DELETE', '/builds/:id', ({ db, params }) => { builds.deleteBuild(db, id(params[0])); return { status: 204 }; });
 
 route('GET', '/listings', ({ db, query }) => {
   const max = query.get('max_ask_cents');

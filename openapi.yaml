@@ -34,6 +34,7 @@ paths:
         - { name: serial, in: query, description: Exact serial number (case-insensitive), schema: { type: string } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/ItemStatus' } }
         - { name: purchase_id, in: query, schema: { type: integer } }
+        - { name: build_id, in: query, description: Parts of this build, schema: { type: integer } }
         - { name: q, in: query, schema: { type: string } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Item' } } } } }
@@ -96,6 +97,37 @@ paths:
         default: { $ref: '#/components/responses/Error' }
     delete:
       summary: Delete a purchase and its items (409 if any item is sold)
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Error' }
+  /builds:
+    get:
+      summary: List builds (machines being assembled), unfinished first
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/BuildStatus' } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Build' } } } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Start a build, optionally with inventory items (item_ids) as its parts; they become in-build
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BuildInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/BuildDetail' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /builds/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BuildDetail' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      summary: Edit a build; item_ids adds parts, remove_item_ids puts parts back in stock
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BuildInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BuildDetail' } } } }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a build; unsold parts go back to held, sold parts stay sold
       responses:
         '204': { description: Deleted }
         default: { $ref: '#/components/responses/Error' }
@@ -243,6 +275,7 @@ components:
         location: { type: string }
         est_value_cents: { type: [integer, 'null'], description: Per-unit hand-typed estimate, used only to split a purchase price }
         cost_basis_cents: { type: integer, description: Total basis for the row }
+        build_id: { type: [integer, 'null'], description: The build this part is used in }
         created_at: { type: string }
     ItemInput:
       type: object
@@ -261,6 +294,42 @@ components:
         location: { type: string }
         est_value_cents: { type: [integer, 'null'] }
         cost_basis_cents: { type: integer, description: Only for items with no purchase }
+        build_id: { type: [integer, 'null'], description: "Join a build (a held or listed item becomes in-build); null leaves it. Putting the item back to held or listed also leaves the build" }
+    BuildStatus: { type: string, enum: [planning, sourcing, assembling, testing, complete] }
+    Build:
+      type: object
+      required: [id, name, status, part_count, cost_cents, missing_kinds]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/BuildStatus' }
+        target_price_cents: { type: [integer, 'null'], description: What you hope to sell it for }
+        started_date: { type: [string, 'null'], description: YYYY-MM-DD; stamped when status first reaches assembling or later }
+        completed_date: { type: [string, 'null'], description: YYYY-MM-DD; stamped when status becomes complete }
+        notes: { type: string }
+        created_at: { type: string }
+        part_count: { type: integer, description: Units in the build; written-off parts are not counted }
+        cost_cents: { type: integer, description: Cost basis of the parts (written-off parts excluded) }
+        missing_kinds: { type: array, items: { $ref: '#/components/schemas/ItemKind' }, description: Essentials (cpu, motherboard, memory, storage, psu, case) with no part yet. A hint, not a rule }
+        margin_cents: { type: [integer, 'null'], description: Target price minus cost, when a target is set }
+    BuildDetail:
+      allOf:
+        - { $ref: '#/components/schemas/Build' }
+        - type: object
+          required: [parts]
+          properties:
+            parts: { type: array, items: { $ref: '#/components/schemas/Item' } }
+    BuildInput:
+      type: object
+      properties:
+        name: { type: string, description: Required when creating }
+        status: { $ref: '#/components/schemas/BuildStatus' }
+        target_price_cents: { type: [integer, 'null'] }
+        started_date: { type: [string, 'null'] }
+        completed_date: { type: [string, 'null'] }
+        notes: { type: string }
+        item_ids: { type: array, items: { type: integer }, description: Inventory items to add as parts (whole rows, unsold, not in another build) }
+        remove_item_ids: { type: array, items: { type: integer }, description: Parts to take out of the build (back to held). PATCH only }
     ListingStatus: { type: string, enum: [watching, planning, bought, passed] }
     ListingItem:
       type: object

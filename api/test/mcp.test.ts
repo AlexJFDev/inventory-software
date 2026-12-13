@@ -71,8 +71,8 @@ test('tools/list covers every operation the HTTP API has', async () => {
   assert.equal(new Set(names).size, names.length);
   const expected = [
     'get_summary', 'get_item_types',
-    ...['item', 'purchase', 'sale', 'listing', 'comp'].flatMap((x) => [`get_${x}`, `create_${x}`, `update_${x}`, `delete_${x}`]),
-    'list_items', 'list_purchases', 'list_sales', 'list_listings',
+    ...['item', 'purchase', 'sale', 'listing', 'comp', 'build'].flatMap((x) => [`get_${x}`, `create_${x}`, `update_${x}`, `delete_${x}`]),
+    'list_items', 'list_builds', 'list_purchases', 'list_sales', 'list_listings',
     'split_item', 'convert_listing_to_purchase', 'create_comps', 'price_check',
   ];
   assert.deepEqual(expected.filter((x) => !names.includes(x)), []);
@@ -90,6 +90,18 @@ test('tools/list covers every operation the HTTP API has', async () => {
 test('kind enums come from the item-type catalog', () => {
   const create = TOOLS.find((t) => t.name === 'create_comp')!;
   assert.deepEqual((create.inputSchema.properties as any).kind.enum, KINDS);
+});
+
+test('builds through tools: create with parts, update, delete', async () => {
+  const item = (await call('create_item', { description: 'B450 board', kind: 'motherboard' })).data;
+  const b = (await call('create_build', { name: 'Test PC', item_ids: [item.id] })).data;
+  assert.equal(b.parts[0].status, 'in-build');
+  assert.equal((await call('update_build', { id: b.id, status: 'assembling' })).data.status, 'assembling');
+  assert.equal((await call('list_items', { build_id: b.id })).data.length, 1);
+  assert.equal((await call('list_builds', { status: 'planning' })).data.length, 0);
+  assert.equal((await call('delete_build', { id: b.id })).data.deleted, true);
+  assert.equal((await call('get_item', { id: item.id })).data.status, 'held');
+  assert.equal((await call('get_build', { id: b.id })).isError, true);
 });
 
 test('purchase -> sale -> summary through tools, with the same rules as HTTP', async () => {

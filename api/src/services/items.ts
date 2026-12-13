@@ -24,6 +24,7 @@ export interface Item {
   location: string;
   est_value_cents: number | null;
   cost_basis_cents: number;
+  build_id: number | null; // the build this part is used in
   created_at: string;
 }
 
@@ -41,13 +42,14 @@ export function getItem(db: DB, id: number): Item {
   return hydrateItem(row);
 }
 
-export function listItems(db: DB, f: { status?: string; purchase_id?: number; q?: string; kind?: string; serial?: string } = {}): Item[] {
+export function listItems(db: DB, f: { status?: string; purchase_id?: number; build_id?: number; q?: string; kind?: string; serial?: string } = {}): Item[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (f.status) { where.push('status = ?'); args.push(f.status); }
   if (f.kind) { where.push('kind = ?'); args.push(f.kind); }
   if (f.serial) { where.push('serial_number = ? COLLATE NOCASE'); args.push(f.serial); }
   if (f.purchase_id !== undefined) { where.push('purchase_id = ?'); args.push(f.purchase_id); }
+  if (f.build_id !== undefined) { where.push('build_id = ?'); args.push(f.build_id); }
   if (f.q) {
     where.push('(description LIKE ? OR details LIKE ? OR manufacturer LIKE ? OR model LIKE ? OR serial_number LIKE ?)');
     args.push(...Array<string>(5).fill(`%${f.q}%`));
@@ -80,8 +82,13 @@ function checkSerial(serial: string, quantity: number): void {
 export function createItemRaw(db: DB, body: unknown): Item {
   const o: Obj = asObject(body);
   const purchaseId = int(o, 'purchase_id', { min: 1 });
-  const status = oneOf(o, 'status', STATUSES) ?? 'held';
+  const buildId = int(o, 'build_id', { min: 1 });
+  const status = oneOf(o, 'status', STATUSES) ?? (buildId !== undefined ? 'in-build' : 'held');
   if (status === 'sold') throw badRequest("status 'sold' is set by recording a sale");
+  if (buildId !== undefined) {
+    if (!db.prepare('SELECT 1 FROM builds WHERE id = ?').get(buildId)) throw notFound('build', buildId);
+    if (status === 'held' || status === 'listed') throw badRequest(`an item in a build is 'in-build', not '${status}'`);
+  }
   if (purchaseId !== undefined && !db.prepare('SELECT 1 FROM purchases WHERE id = ?').get(purchaseId)) {
     throw notFound('purchase', purchaseId);
   }
@@ -99,13 +106,13 @@ export function createItemRaw(db: DB, body: unknown): Item {
   if (!description) throw badRequest('description is required (or give a manufacturer and model)');
   const res = db.prepare(
     `INSERT INTO items (purchase_id, description, details, kind, manufacturer, model, serial_number, specs, condition,
-       quantity, status, location, est_value_cents, cost_basis_cents)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       quantity, status, location, est_value_cents, cost_basis_cents, build_id)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     purchaseId ?? null, description, text(o, 'details') ?? '', kind, manufacturer, model, serial,
     JSON.stringify(validateSpecs(kind, o.specs)),
     text(o, 'condition', { max: 200 }) ?? '', quantity, status,
-    text(o, 'location', { max: 200 }) ?? '', int(o, 'est_value_cents') ?? null, manualBasis ?? 0,
+    text(o, 'location', { max: 200 }) ?? '', int(o, 'est_value_cents') ?? null, manualBasis ?? 0, buildId ?? null,
   );
   const id = Number(res.lastInsertRowid);
   if (purchaseId !== undefined) reallocatePurchase(db, purchaseId);
@@ -127,6 +134,24 @@ export function updateItem(db: DB, id: number, body: unknown): Item {
     if (int(o, 'cost_basis_cents') !== undefined && cur.purchase_id !== null) {
       throw badRequest('cost_basis_cents is allocated automatically for items that belong to a purchase');
     }
+    // Build membership: set build_id to join a build, null to leave one. A part that is back in stock
+    // (held / listed) is not in a build, and joining a build marks a held or listed part 'in-build'.
+    let buildId = cur.build_id;
+    if ('build_id' in o) {
+      const b = o.build_id === null ? null : int(o, 'build_id', { min: 1 })!;
+      if (b !== null && !db.prepare('SELECT 1 FROM builds WHERE id = ?').get(b)) throw notFound('build', b);
+      if (sold && b !== cur.build_id) throw conflict('item is part of a sale; delete the sale to move it');
+      buildId = b;
+    }
+    let nextStatus: ItemStatus = status ?? cur.status;
+    if (!sold) {
+      if (buildId !== null && buildId !== cur.build_id && status === undefined && (cur.status === 'held' || cur.status === 'listed')) nextStatus = 'in-build';
+      if (buildId === null && cur.build_id !== null && status === undefined && cur.status === 'in-build') nextStatus = 'held';
+      if (buildId !== null && (nextStatus === 'held' || nextStatus === 'listed')) {
+        if ('build_id' in o && o.build_id !== null && status !== undefined) throw badRequest(`an item in a build is 'in-build', not '${status}'`);
+        buildId = null; // status moved it back to stock
+      }
+    }
     const kind = oneOf(o, 'kind', KINDS) ?? cur.kind;
     // Changing the type without sending new specs clears the old ones (their fields no longer apply).
     const specs = 'specs' in o ? validateSpecs(kind, o.specs) : kind === cur.kind ? cur.specs : {};
@@ -139,7 +164,7 @@ export function updateItem(db: DB, id: number, body: unknown): Item {
       condition: text(o, 'condition', { max: 200 }) ?? cur.condition,
       location: text(o, 'location', { max: 200 }) ?? cur.location,
       quantity: quantity ?? cur.quantity,
-      status: status ?? cur.status,
+      status: nextStatus,
       est: 'est_value_cents' in o ? (int(o, 'est_value_cents') ?? null) : cur.est_value_cents,
       basis: int(o, 'cost_basis_cents') ?? cur.cost_basis_cents,
     };
@@ -148,9 +173,9 @@ export function updateItem(db: DB, id: number, body: unknown): Item {
     checkSerial(next.serial, next.quantity);
     db.prepare(
       `UPDATE items SET description=?, details=?, kind=?, manufacturer=?, model=?, serial_number=?, specs=?, condition=?,
-         location=?, quantity=?, status=?, est_value_cents=?, cost_basis_cents=? WHERE id=?`,
+         location=?, quantity=?, status=?, est_value_cents=?, cost_basis_cents=?, build_id=? WHERE id=?`,
     ).run(next.description, next.details, kind, next.manufacturer, next.model, next.serial, JSON.stringify(specs),
-      next.condition, next.location, next.quantity, next.status, next.est, next.basis, id);
+      next.condition, next.location, next.quantity, next.status, next.est, next.basis, buildId, id);
     if (cur.purchase_id !== null && (quantity !== undefined || 'est_value_cents' in o)) {
       reallocatePurchase(db, cur.purchase_id);
     }
@@ -181,10 +206,10 @@ export function splitItemRaw(db: DB, id: number, quantity: number): Item {
   // Rows with quantity > 1 never carry a serial number, so none is copied.
   const res = db.prepare(
     `INSERT INTO items (purchase_id, description, details, kind, manufacturer, model, serial_number, specs, condition,
-       quantity, status, location, est_value_cents, cost_basis_cents)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       quantity, status, location, est_value_cents, cost_basis_cents, build_id)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(cur.purchase_id, cur.description, cur.details, cur.kind, cur.manufacturer, cur.model, '',
-    JSON.stringify(cur.specs), cur.condition, quantity, cur.status, cur.location, cur.est_value_cents, moved);
+    JSON.stringify(cur.specs), cur.condition, quantity, cur.status, cur.location, cur.est_value_cents, moved, cur.build_id);
   return getItem(db, Number(res.lastInsertRowid));
 }
 

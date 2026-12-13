@@ -130,6 +130,8 @@ export interface paths {
                     serial?: string;
                     status?: components["schemas"]["ItemStatus"];
                     purchase_id?: number;
+                    /** @description Parts of this build */
+                    build_id?: number;
                     q?: string;
                 };
                 header?: never;
@@ -460,6 +462,158 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["PurchaseDetail"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List builds (machines being assembled), unfinished first */
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["BuildStatus"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Build"][];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Start a build, optionally with inventory items (item_ids) as its parts; they become in-build */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BuildInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BuildDetail"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/builds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BuildDetail"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a build; unsold parts go back to held, sold parts stay sold */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Edit a build; item_ids adds parts, remove_item_ids puts parts back in stock */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BuildInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BuildDetail"];
                     };
                 };
                 default: components["responses"]["Error"];
@@ -1062,6 +1216,8 @@ export interface components {
             est_value_cents?: number | null;
             /** @description Total basis for the row */
             cost_basis_cents: number;
+            /** @description The build this part is used in */
+            build_id?: number | null;
             created_at?: string;
         };
         ItemInput: {
@@ -1080,6 +1236,47 @@ export interface components {
             est_value_cents?: number | null;
             /** @description Only for items with no purchase */
             cost_basis_cents?: number;
+            /** @description Join a build (a held or listed item becomes in-build); null leaves it. Putting the item back to held or listed also leaves the build */
+            build_id?: number | null;
+        };
+        /** @enum {string} */
+        BuildStatus: "planning" | "sourcing" | "assembling" | "testing" | "complete";
+        Build: {
+            id: number;
+            name: string;
+            status: components["schemas"]["BuildStatus"];
+            /** @description What you hope to sell it for */
+            target_price_cents?: number | null;
+            /** @description YYYY-MM-DD; stamped when status first reaches assembling or later */
+            started_date?: string | null;
+            /** @description YYYY-MM-DD; stamped when status becomes complete */
+            completed_date?: string | null;
+            notes?: string;
+            created_at?: string;
+            /** @description Units in the build; written-off parts are not counted */
+            part_count: number;
+            /** @description Cost basis of the parts (written-off parts excluded) */
+            cost_cents: number;
+            /** @description Essentials (cpu */
+            missing_kinds: components["schemas"]["ItemKind"][];
+            /** @description Target price minus cost */
+            margin_cents?: number | null;
+        };
+        BuildDetail: components["schemas"]["Build"] & {
+            parts: components["schemas"]["Item"][];
+        };
+        BuildInput: {
+            /** @description Required when creating */
+            name?: string;
+            status?: components["schemas"]["BuildStatus"];
+            target_price_cents?: number | null;
+            started_date?: string | null;
+            completed_date?: string | null;
+            notes?: string;
+            /** @description Inventory items to add as parts (whole rows */
+            item_ids?: number[];
+            /** @description Parts to take out of the build (back to held). PATCH only */
+            remove_item_ids?: number[];
         };
         /** @enum {string} */
         ListingStatus: "watching" | "planning" | "bought" | "passed";

@@ -102,11 +102,11 @@ export function updateSale(db: DB, id: number, body: unknown): SaleView {
   });
 }
 
-/** Deleting a sale returns its items to stock as 'held'. Split rows are not re-merged. */
+/** Deleting a sale returns its items to stock as 'held' (or 'in-build' if they are still in a build). Split rows are not re-merged. */
 export function deleteSale(db: DB, id: number): void {
   tx(db, () => {
     getSale(db, id);
-    db.prepare("UPDATE items SET status = 'held' WHERE id IN (SELECT item_id FROM sale_items WHERE sale_id = ?)").run(id);
+    db.prepare("UPDATE items SET status = CASE WHEN build_id IS NULL THEN 'held' ELSE 'in-build' END WHERE id IN (SELECT item_id FROM sale_items WHERE sale_id = ?)").run(id);
     db.prepare('DELETE FROM sale_items WHERE sale_id = ?').run(id);
     db.prepare('DELETE FROM sales WHERE id = ?').run(id);
   });

@@ -34,10 +34,24 @@ CREATE TABLE IF NOT EXISTS items (
   location         TEXT NOT NULL DEFAULT '',
   est_value_cents  INTEGER CHECK (est_value_cents IS NULL OR est_value_cents >= 0),
   cost_basis_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_basis_cents >= 0),
+  build_id         INTEGER REFERENCES builds(id),     -- the build this part is used in (index made in migrate())
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_items_purchase ON items(purchase_id);
 CREATE INDEX IF NOT EXISTS idx_items_status ON items(status);
+
+-- A machine being assembled. Its parts are inventory items with build_id set (see services/builds.ts).
+CREATE TABLE IF NOT EXISTS builds (
+  id                 INTEGER PRIMARY KEY,
+  name               TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'planning'
+                     CHECK (status IN ('planning','sourcing','assembling','testing','complete')),
+  target_price_cents INTEGER CHECK (target_price_cents IS NULL OR target_price_cents >= 0),  -- what you hope to sell it for
+  started_date       TEXT,                    -- YYYY-MM-DD
+  completed_date     TEXT,                    -- YYYY-MM-DD
+  notes              TEXT NOT NULL DEFAULT '',
+  created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 CREATE TABLE IF NOT EXISTS sales (
   id             INTEGER PRIMARY KEY,

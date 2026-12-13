@@ -10,7 +10,8 @@ const router = useRouter();
 const sales = ref<Sale[]>([]);
 const error = ref('');
 const preselect = Number(route.query.item) || undefined;
-const creating = ref(preselect !== undefined);
+const preselectBuild = Number(route.query.build) || undefined;
+const creating = ref(preselect !== undefined || preselectBuild !== undefined);
 
 async function load() {
   error.value = '';
@@ -25,7 +26,7 @@ const names = (s: Sale) => (s.items ?? []).map((i) => (i.quantity > 1 ? `${i.qua
 
 <template>
   <h1>Sales</h1>
-  <SaleForm v-if="creating" :preselect="preselect" @saved="saved" @cancel="cancel" />
+  <SaleForm v-if="creating" :preselect="preselect" :preselect-build="preselectBuild" @saved="saved" @cancel="cancel" />
   <template v-else>
     <div class="row"><button class="primary" @click="creating = true">Record sale</button></div>
     <p v-if="error" class="err">{{ error }}</p>

@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api, type Item, type Sale, type SaleInput } from '../api/client';
 import { fmt, toCents, toDollars } from '../money';
 
-const props = defineProps<{ sale?: Sale; preselect?: number }>();
+const props = defineProps<{ sale?: Sale; preselect?: number; preselectBuild?: number }>();
 const emit = defineEmits<{ saved: [s: Sale]; cancel: [] }>();
 
 const s = props.sale;
@@ -29,6 +29,9 @@ onMounted(async () => {
     stock.value = all.filter((i) => i.status !== 'sold' && i.status !== 'discarded');
     if (props.preselect && stock.value.some((i) => i.id === props.preselect)) {
       picked[props.preselect] = stock.value.find((i) => i.id === props.preselect)!.quantity;
+    }
+    if (props.preselectBuild) {
+      for (const i of stock.value) if (i.build_id === props.preselectBuild) picked[i.id] = i.quantity;
     }
   } catch (e) {
     error.value = (e as Error).message;

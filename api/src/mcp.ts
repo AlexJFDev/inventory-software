@@ -12,9 +12,11 @@ import { ITEM_TYPES, KINDS } from './itemTypes.ts';
 import * as items from './services/items.ts';
 import * as purchases from './services/purchases.ts';
 import * as sales from './services/sales.ts';
+import * as builds from './services/builds.ts';
 import * as listings from './services/listings.ts';
 import * as comps from './services/comps.ts';
 import { summary } from './services/summary.ts';
+import { BUILD_STATUSES } from './services/builds.ts';
 import { LISTING_STATUSES } from './services/listings.ts';
 import { STATUSES } from './services/items.ts';
 import { PRICE_TYPES } from './services/comps.ts';
@@ -25,6 +27,7 @@ export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS = `Inventory, purchases, sales, marketplace listings and price comps for a used-computer-parts resale business.
 - Money is always integer cents (a $12.50 price is 1250). Dates are YYYY-MM-DD.
 - Every part has a kind (${KINDS.join(', ')}). Each kind has its own typed "specs" fields: call get_item_types before writing specs, since unknown keys and bad values are rejected.
+- A build is a machine being assembled. Its parts are inventory items: add them with create_build / update_build (item_ids), and they become 'in-build'. A build's cost is the cost basis of its parts. To sell a finished build, record a sale (create_sale) of its parts.
 - A purchase's paid amount is split across its items automatically to give each a cost basis. Sale earnings and profit are derived, never stored.
 - To price something: add observed prices with create_comp / create_comps, then ask price_check, going broad (just q: "rtx 4060 ti") or narrow (kind + specs + manufacturer + days).
 - Deleting is permanent. Confirm with the user before any delete_* call.`;
@@ -71,7 +74,8 @@ const itemFields: Record<string, Json> = {
   ...partFields,
   purchase_id: idProp('Purchase this item belongs to; omit for a standalone item'),
   serial_number: str('One unit only, so quantity must be 1'),
-  status: { type: 'string', enum: [...STATUSES], description: 'Lifecycle status' },
+  status: { type: 'string', enum: [...STATUSES], description: "Lifecycle status. Items in a build are 'in-build'" },
+  build_id: nullable(idProp('Build this part is used in; null takes it out of its build')),
   location: str('Where it is physically'),
   cost_basis_cents: cents('Total basis. Only for items with no purchase'),
 };
@@ -83,6 +87,14 @@ const purchaseFields: Record<string, Json> = {
   seller: str('Seller'),
   ask_cents: nullable(cents('Original asking price')),
   paid_cents: cents('Amount actually paid'),
+  notes: str('Notes'),
+};
+const buildFields: Record<string, Json> = {
+  name: str('What the machine is, e.g. "Ryzen 5 gaming PC"'),
+  status: { type: 'string', enum: [...BUILD_STATUSES], description: 'planning, sourcing, assembling, testing or complete' },
+  target_price_cents: nullable(cents('What you hope to sell it for')),
+  started_date: nullable(date('When assembly started. Stamped automatically when status reaches assembling')),
+  completed_date: nullable(date('When it was finished. Stamped automatically when status becomes complete')),
   notes: str('Notes'),
 };
 const listingFields: Record<string, Json> = {
@@ -211,10 +223,11 @@ export const TOOLS: Tool[] = [
     obj({
       kind, serial: str('Exact serial number (case-insensitive)'),
       status: { type: 'string', enum: [...STATUSES], description: 'Lifecycle status' },
-      purchase_id: idProp('Purchase'), q: str('Text search'),
+      purchase_id: idProp('Purchase'), build_id: idProp('Build'), q: str('Text search'),
     }), READ, (db, a) => items.listItems(db, {
       kind: optStr(a, 'kind'), serial: optStr(a, 'serial'), status: optStr(a, 'status'),
-      purchase_id: a.purchase_id === undefined ? undefined : pid(a, 'purchase_id'), q: optStr(a, 'q'),
+      purchase_id: a.purchase_id === undefined ? undefined : pid(a, 'purchase_id'),
+      build_id: a.build_id === undefined ? undefined : pid(a, 'build_id'), q: optStr(a, 'q'),
     })),
   tool('get_item', 'Get an inventory item', 'One inventory row with its specs and cost basis.',
     obj({ id: idProp('Item') }, ['id']), READ, (db, a) => items.getItem(db, pid(a))),
@@ -230,6 +243,28 @@ export const TOOLS: Tool[] = [
     'Split `quantity` units off a multi-unit row into a new row (e.g. to sell 2 of 4 sticks of RAM); quantity must be less than the row\'s. Cost basis is divided proportionally. Returns the new row.',
     obj({ id: idProp('Item'), quantity: int('Units to split off', 1) }, ['id', 'quantity']), WRITE,
     (db, a) => items.splitItem(db, pid(a), (() => { const q = optInt(a, 'quantity'); if (!q || q < 1) throw badRequest('quantity must be >= 1'); return q; })())),
+
+  // builds
+  tool('list_builds', 'List builds',
+    'Machines being assembled (unfinished first) with part count, cost of parts, which essential parts (cpu, motherboard, memory, storage, psu, case) are still missing, and margin against the target price.',
+    obj({ status: { type: 'string', enum: [...BUILD_STATUSES], description: 'Only builds in this status' } }), READ,
+    (db, a) => builds.listBuilds(db, { status: optStr(a, 'status') })),
+  tool('get_build', 'Get a build', 'One build with its parts (inventory items).',
+    obj({ id: idProp('Build') }, ['id']), READ, (db, a) => builds.getBuild(db, pid(a))),
+  tool('create_build', 'Start a build',
+    'Create a build, optionally with inventory items to use as its parts (item_ids). Those items become in-build. Whole rows only: split_item first to use some units of a row.',
+    obj({ ...buildFields, item_ids: { type: 'array', items: { type: 'integer' }, description: 'Inventory items to use as parts' } }, ['name']),
+    WRITE, (db, a) => builds.createBuild(db, a)),
+  tool('update_build', 'Update a build',
+    'Change build fields, add parts (item_ids), or put parts back in stock (remove_item_ids). Omitted fields are unchanged.',
+    obj({
+      id: idProp('Build'), ...buildFields,
+      item_ids: { type: 'array', items: { type: 'integer' }, description: 'Inventory items to add as parts' },
+      remove_item_ids: { type: 'array', items: { type: 'integer' }, description: 'Parts to take out of the build (back to held)' },
+    }, ['id']), WRITE, (db, a) => builds.updateBuild(db, pid(a), withoutId(a))),
+  tool('delete_build', 'Delete a build',
+    'Permanently delete a build. Its unsold parts go back to held; sold parts stay sold. Confirm with the user first.',
+    obj({ id: idProp('Build') }, ['id']), DELETE, (db, a) => { const id = pid(a); builds.deleteBuild(db, id); return deleted(id); }),
 
   // purchases
   tool('list_purchases', 'List purchases', 'All purchases with item counts and cost basis sold / unsold / discarded.',
