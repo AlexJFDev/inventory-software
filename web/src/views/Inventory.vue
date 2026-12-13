@@ -9,7 +9,8 @@ import ItemDialog from '../components/ItemDialog.vue';
 const types = useItemTypes();
 const items = ref<Item[]>([]);
 const kind = ref('');
-const status = ref('');
+const ALL_STATUSES = ['held', 'in-build', 'listed', 'sold', 'discarded'];
+const statuses = ref<string[]>(['held', 'in-build', 'listed']);
 const q = ref('');
 const error = ref('');
 const loading = ref(false);
@@ -20,7 +21,8 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    items.value = await api.items({ status: status.value || undefined, kind: kind.value || undefined, q: q.value.trim() || undefined });
+    const all = await api.items({ kind: kind.value || undefined, q: q.value.trim() || undefined });
+    items.value = all.filter((i) => statuses.value.includes(i.status));
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -30,7 +32,7 @@ async function load() {
 
 let timer: ReturnType<typeof setTimeout>;
 watch(q, () => { clearTimeout(timer); timer = setTimeout(load, 250); });
-watch([status, kind], load);
+watch([statuses, kind], load);
 onMounted(() => { types.load().catch(() => {}); load(); });
 
 function done() { editing.value = null; adding.value = false; load(); }
@@ -44,10 +46,14 @@ function done() { editing.value = null; adding.value = false; load(); }
       <option value="">All types</option>
       <option v-for="t in types.types" :key="t.kind" :value="t.kind">{{ t.label }}</option>
     </select>
-    <select v-model="status" style="width: auto">
-      <option value="">All statuses</option>
-      <option>held</option><option>in-build</option><option>listed</option><option>sold</option><option>discarded</option>
-    </select>
+    <details class="multi">
+      <summary>Status: {{ statuses.length === ALL_STATUSES.length ? 'all' : statuses.length ? statuses.join(', ') : 'none' }}</summary>
+      <div class="menu">
+        <label v-for="s in ALL_STATUSES" :key="s" class="check">
+          <input type="checkbox" :value="s" v-model="statuses" /> {{ s }}
+        </label>
+      </div>
+    </details>
     <button class="primary" @click="adding = true">Add item</button>
   </div>
   <p v-if="error" class="err">{{ error }}</p>

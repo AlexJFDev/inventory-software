@@ -45,3 +45,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .item-card { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem; margin-bottom: .75rem; background: var(--card); }
 .item-card > summary { display: flex; align-items: center; gap: .75rem; cursor: pointer; margin-bottom: .5rem; }
 .item-card > summary .title { flex: 1; font-weight: 600; }
+
+.multi { position: relative; }
+.multi summary { cursor: pointer; border: 1px solid var(--line); border-radius: 6px; padding: .4rem .6rem; background: var(--bg); user-select: none; }
+.multi .menu { position: absolute; z-index: 10; top: 100%; left: 0; margin-top: .25rem; min-width: 100%; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.multi .check { display: flex; align-items: center; gap: .4rem; color: var(--fg); white-space: nowrap; padding: .15rem 0; }
+.multi .check input { width: auto; margin: 0; }
