@@ -18,6 +18,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Needed so vars.VITE_API_URL is visible when it is set on this environment
+    # (environment-scoped variables are only readable by jobs that declare it).
+    environment: github-pages
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +37,8 @@ jobs:
       - name: Build
         working-directory: web
         env:
-          # Repository variable (Settings -> Secrets and variables -> Actions -> Variables).
+          # Variable named VITE_API_URL, set either as a repository variable or on the
+          # github-pages environment (Settings -> Environments -> github-pages).
           # Example value: https://inventory-api.example.com  (no trailing slash)
           VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
