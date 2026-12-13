@@ -6,6 +6,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node src/main.ts",
+    "dev" : "node --watch src/main.ts",
     "gen-token": "node scripts/gen-token.ts",
     "import": "node scripts/import-sheet.ts",
     "test": "node --test \"test/*.test.ts\""
